@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block title %}SOP{% endblock %}{% block content %}
+<style>
+.sop{max-width:860px;--d-ink:var(--ink);--d-quiet:var(--mute);--d-edge:#9aa59e;--d-accent:#2a78d6;--d-accent-tint:#2a78d61f;--d-tint:var(--bg)}
+.sop h2{font:600 22px Georgia,serif;margin:28px 0 6px;padding-top:8px;border-top:1px solid var(--line)}.sop h3{font-size:15px;margin:16px 0 6px}
+.sop ol{padding-left:22px;margin:6px 0}.sop li{margin:5px 0}.sop .note{border-left:4px solid var(--accent);padding:6px 12px;color:var(--mute);margin:8px 0;background:var(--card);border-radius:0 8px 8px 0}
+.sop .dia{width:100%;height:auto;margin:10px 0;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.sop .toc{columns:2;font-size:14px}.sop .toc a{color:var(--accent)}.sop .pg{break-inside:avoid;margin-bottom:12px}
+@media print{.sop{max-width:none}.sop h2{break-after:avoid}.sop .dia{break-inside:avoid}main{padding:0}}
+</style>
+<div class="sop">
+<div class="top"><div><h1>{{ sop.title }}</h1><small>Version {{ sop.version }} · generated {{ sop.generated }} · for {{ sop.for }}</small></div>
+<div class="row noprint" style="flex-wrap:wrap">{% if sop.everything %}<a class="btn ghost" href="?">Only my sections</a>{% else %}<a class="btn ghost" href="?all=1">All sections</a>{% endif %}
+<button class="btn ghost" onclick="print()">Print / Save as PDF</button><a class="btn ghost" href="{% url 'sop_download' 'md' %}{% if sop.everything %}?all=1{% endif %}">Markdown</a><a class="btn" href="{% url 'sop_download' 'docx' %}{% if sop.everything %}?all=1{% endif %}">Download Word</a></div></div>
+<div class="help noprint">This SOP is built by the system from its own settings, page help and your role, so it always matches what you see. {% if not sop.everything %}It shows only the jobs your role can do.{% endif %}</div>
+<div class="card"><b>Contents</b><ol class="toc">{% for s in sop.sections %}<li><a href="#{{ s.key }}">{{ s.title }}</a></li>{% endfor %}{% if sop.menus %}<li><a href="#menus">Your menus</a></li>{% endif %}<li><a href="#pages">Page by page</a></li></ol></div>
+{% for s in sop.sections %}<section id="{{ s.key }}"><h2>{{ s.title }}</h2>{% if s.lead %}<p>{{ s.lead }}</p>{% endif %}
+{% if s.diagram == "overview" %}{% include "sop/_overview.svg" %}{% elif s.diagram == "harvest" %}{% include "sop/_harvest.svg" %}{% endif %}
+{% for p in s.parts %}{% if p.title %}<h3>{{ p.title }}</h3>{% endif %}<ol>{% for x in p.steps %}<li>{{ x }}</li>{% endfor %}</ol>{% if p.note %}<div class="note">{{ p.note }}</div>{% endif %}{% endfor %}</section>{% endfor %}
+{% if sop.menus %}<section id="menus"><h2>Your menus</h2><ul>{% for t, items in sop.menus %}<li><b>{{ t }}</b>: {{ items|join:", " }}</li>{% endfor %}</ul></section>{% endif %}
+<section id="pages"><h2>Page by page</h2><p>The same text as each page's <b>i</b> button.</p>
+{% for p in sop.pages %}<div class="pg"><h3>{{ p.title }}</h3><p style="margin:0 0 4px;color:var(--mute)">{{ p.purpose }}</p><ol>{% for x in p.steps %}<li>{{ x }}</li>{% endfor %}</ol>{% if p.fields %}<dl class="kv" style="grid-template-columns:200px 1fr;margin:6px 0">{% for k, v in p.fields %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>{% endif %}{% if p.tips or p.mistakes %}<ul>{% for t in p.tips %}<li>{{ t }}</li>{% endfor %}{% for t in p.mistakes %}<li><b>Watch out:</b> {{ t }}</li>{% endfor %}</ul>{% endif %}</div>{% endfor %}</section>
+</div>{% endblock %}

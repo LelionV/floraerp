@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Price lists{% endblock %}{% block content %}
+<div class="top"><div><h1>Price lists</h1><small>Prices per stem that fill in automatically on orders, imports and standing orders.</small></div>
+<div class="row"><a class="btn ghost" href="{% url 'price_check' %}">Check a customer's prices</a>{% if perms.sales.add_pricelist %}<a class="btn" href="{% url 'price_list_new' %}">New price list</a>{% endif %}</div></div>
+<div class="help">The most specific list wins: a customer's own list, then their customer type, then the list for everyone. Within a list, a price for the exact grade and stem length beats a general one. Lists only apply to customers with the same currency. A price typed on an order line always wins.</div>
+<div class="card"><table><thead><tr><th>Price list</th><th>Applies to</th><th>Currency</th><th>Weeks</th><th class="r">Prices</th><th>Status</th><th></th></tr></thead>
+{% for l in lists %}<tr><td><b>{{ l.name }}</b>{% if l.notes %}<br><small>{{ l.notes }}</small>{% endif %}</td><td>{{ l.applies_to }}</td><td>{{ l.currency }}</td>
+<td>{% if l.valid_from %}{{ l.valid_from|weekno:True }}{% else %}open{% endif %} → {% if l.valid_to %}{{ l.valid_to|weekno:True }}{% else %}open{% endif %}</td><td class="r">{{ l.items.all|length }}</td>
+<td>{% if l.current %}<span class="pill ok">In use</span>{% elif not l.is_active %}<span class="pill">Inactive</span>{% else %}<span class="pill">Not this week</span>{% endif %}</td>
+<td><div class="row">{% if perms.sales.change_pricelist %}<a class="btn ghost sm" href="{% url 'price_list_edit' l.pk %}">Edit</a>{% endif %}{% if perms.sales.add_pricelist %}<a class="btn ghost sm" href="{% url 'price_list_new' %}?copy={{ l.pk }}">Copy</a>{% endif %}
+<a class="btn ghost sm" href="{% url 'price_list_export' l.pk %}">Excel</a><a class="btn ghost sm" href="{% url 'history_record' 'sales.pricelist' l.pk %}">History</a>{% if perms.sales.delete_pricelist %}<a class="btn ghost sm" href="{% url 'delete' 'sales.pricelist' l.pk %}">Delete</a>{% endif %}</div></td></tr>
+{% empty %}<tr><td colspan="7">No price lists yet. Make one for everyone first, then customer lists for special prices.</td></tr>{% endfor %}</table></div>{% endblock %}

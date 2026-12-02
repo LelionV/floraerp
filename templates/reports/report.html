@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}{{ title }}{% endblock %}{% block content %}
+<style>.rep tr.sub td{background:var(--bg);font-weight:600}.rep td,.rep th{padding:7px 10px;white-space:nowrap}.rep tfoot td{border-top:2px solid var(--line)}</style>
+<div class="top"><div><h1>{{ title }}</h1><small>{{ description }}</small>{% if period %}<br><small><b>{{ period.label }}</b></small>{% endif %}</div>
+<div class="row noprint"><a class="btn ghost" href="{% url 'reports' %}">All reports</a><a class="btn ghost" href="?{{ request.GET.urlencode }}{% if request.GET %}&{% endif %}export=xlsx">Export Excel</a><button class="btn ghost" onclick="print()">Print</button>
+{% if kind == "custom" and can_edit %}<a class="btn ghost" href="{% url 'report_builder_edit' saved.pk %}">Edit report</a>{% endif %}</div></div>
+{% if period or options %}<form class="card noprint" style="margin-bottom:16px">
+{% if period %}{% include "reports/_period.html" %}{% endif %}
+{% if options %}<div class="row" style="flex-wrap:wrap;gap:12px;margin-top:12px;align-items:end">{% for o in options %}<div class="field" style="margin:0;min-width:200px"><label>{{ o.label }}</label>
+<select name="{{ o.name }}">{% for v, n in o.choices %}<option value="{{ v }}" {% if v == o.value %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>{% endfor %}</div>{% endif %}
+<div style="margin-top:12px"><button class="btn">Show</button></div></form>{% endif %}
+{% include "reports/_table.html" %}
+{% endblock %}

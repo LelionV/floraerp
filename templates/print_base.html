@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{% block title %}{% endblock %}</title>
+<style>
+@page{size:A4;margin:14mm}*{box-sizing:border-box}
+body{margin:0;background:#e9ede9;font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#16241c}
+.bar{max-width:210mm;margin:14px auto 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:0 8px}
+.bar a,.bar button{padding:8px 14px;border-radius:9px;border:1px solid #cdd6cf;background:#fff;color:#16241c;font:600 13px system-ui;cursor:pointer;text-decoration:none}
+.bar button{background:#c23a6b;border-color:#c23a6b;color:#fff}
+.sheet{max-width:210mm;margin:14px auto;background:#fff;padding:14mm;box-shadow:0 2px 14px #0002;min-height:270mm;position:relative}
+.head{display:flex;justify-content:space-between;gap:20px;border-bottom:3px solid #123a2b;padding-bottom:10px;margin-bottom:16px}
+.brand{font:700 24px Georgia,serif;color:#123a2b}.brand i{color:#c23a6b;font-style:normal}
+h1{font:600 20px Georgia,serif;margin:0 0 4px;letter-spacing:.5px}
+h4{margin:0 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#66766d}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:16px}
+table{border-collapse:collapse;width:100%;margin:8px 0}th{background:#123a2b;color:#fff;text-align:left;font-size:11px;padding:6px 8px}
+td{padding:6px 8px;border-bottom:1px solid #dde4de;vertical-align:top}.r{text-align:right}
+tfoot td{font-weight:700;border-top:2px solid #123a2b;border-bottom:0}
+.sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:46px}.sign div{border-top:1px solid #16241c;padding-top:4px;font-size:11px}
+.draft{position:absolute;top:38%;left:14%;font:700 90px Georgia,serif;color:#c23a6b22;transform:rotate(-20deg);pointer-events:none}
+.short{color:#b3261e;font-weight:600}.tick{display:inline-block;width:14px;height:14px;border:1.5px solid #16241c;border-radius:3px}
+.grp{margin-top:16px;break-inside:avoid}.grp h3{margin:0;font-size:14px}
+@media print{body{background:#fff}.bar{display:none}.sheet{box-shadow:none;margin:0;padding:0;min-height:0;max-width:none}}
+</style></head><body>
+<div class="bar"><a href="javascript:history.back()">← Back</a><button onclick="print()">Print</button>{% block actions %}{% endblock %}</div>
+<div class="sheet">{% if o.status == 'DRAFT' %}<div class="draft">DRAFT</div>{% endif %}
+<div class="head"><div><div class="brand">{{ COMPANY.name }}<i>.</i></div>{{ COMPANY.address }}<br>{{ COMPANY.email }} {{ COMPANY.phone }}</div><div style="text-align:right">{% block doc %}{% endblock %}</div></div>
+{% block body %}{% endblock %}</div></body></html>

@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}{{ title }}{% endblock %}{% block content %}
+<div class="top"><div><h1>{{ title }}</h1><small>{{ scope }}: who did it, when, what changed and why. Newest first.</small></div>
+<div class="row noprint">{% if back %}<a class="btn ghost" href="{{ back }}">{{ back_label }}</a>{% endif %}<button class="btn ghost" onclick="print()">Print</button></div></div>
+<form class="card row noprint" style="flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:14px">
+<div class="field" style="margin:0;min-width:200px"><label>Search</label><input name="q" value="{{ q }}" placeholder="Record, change or reason"></div>
+<div class="field" style="margin:0"><label>Who</label><select name="user" data-plain="1" style="width:auto"><option value="">Everyone</option>{% for x in users %}<option {% if request.GET.user == x %}selected{% endif %}>{{ x }}</option>{% endfor %}</select></div>
+<div class="field" style="margin:0"><label>What</label><select name="action" data-plain="1" style="width:auto"><option value="">Any change</option><option value="CREATE" {% if request.GET.action == "CREATE" %}selected{% endif %}>Created</option><option value="UPDATE" {% if request.GET.action == "UPDATE" %}selected{% endif %}>Changed</option><option value="DELETE" {% if request.GET.action == "DELETE" %}selected{% endif %}>Deleted</option></select></div>
+<div class="field" style="margin:0"><label>When</label><select name="days" data-plain="1" style="width:auto"><option value="">Any time</option>{% for d, n in "1:Today,7:Last 7 days,30:Last 30 days,90:Last 90 days"|split_pairs %}<option value="{{ d }}" {% if days|stringformat:"s" == d %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+<button class="btn">Filter</button></form>
+<div class="card"><table><thead><tr><th style="width:170px">When</th><th>Who</th><th>What</th><th>Record</th><th>Reason</th><th>Changes</th></tr></thead>
+{% for a in rows %}<tr><td>{{ a.at|wkday_time }}</td><td>{{ a.user|default:"system" }}</td>
+<td><span class="pill {% if a.action == 'DELETE' %}bad{% elif a.action == 'CREATE' %}ok{% endif %}">{% if a.action == 'CREATE' %}Created{% elif a.action == 'UPDATE' %}Changed{% elif a.action == 'DELETE' %}Deleted{% else %}{{ a.action }}{% endif %}</span><br><small>{{ a.model_name }}</small></td>
+<td>{{ a.object_repr }}</td><td>{{ a.reason|default:"—" }}</td><td class="changes">{{ a.changes }}</td></tr>
+{% empty %}<tr><td colspan="6">No changes recorded{% if q or days or request.GET.user or request.GET.action %} for this filter{% endif %}.</td></tr>{% endfor %}</table>
+<div class="row noprint" style="margin-top:10px">{% if page > 1 %}<a class="btn ghost sm" href="?{{ request.GET.urlencode }}&page={{ page|add:'-1' }}">← Newer</a>{% endif %}{% if more %}<a class="btn ghost sm" href="?{{ request.GET.urlencode }}&page={{ page|add:'1' }}">Older →</a>{% endif %}</div></div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}Grade mix &amp; reject rates{% endblock %}{% block content %}
+<style>.gm td,.gm th{padding:6px 8px;white-space:nowrap}.gm input{width:76px;padding:6px 8px;text-align:right}.gm .lr{display:block;color:var(--mute);font-size:11.5px;margin-top:2px}.gm .bad{color:#b3261e}</style>
+<div class="top"><div><h1>Grade mix &amp; reject rates</h1><small>What each variety is expected to give per grade. The forecast takes off the reject rate, then splits the sellable stems by these shares.</small></div>
+<a class="btn ghost" href="{% url 'forecast' %}">Back to forecast</a></div>
+<div class="help">Grey figures under each box are what the packhouse actually got in the last {{ weeks }} weeks. Type your own shares (they must add up to 100%), or tick “Use learned” to copy the real figures. Leave a variety's grades empty to keep using the learned mix automatically.</div>
+<form method="post">{% csrf_token %}<div class="card gm"><table><thead><tr><th>Variety</th><th class="r">Reject rate %</th>{% for g in grades %}<th class="r">{{ g.name }} %</th>{% endfor %}<th class="r">Total</th><th>Use learned</th></tr></thead>
+{% for r in rows %}<tr><td><b>{{ r.v.name }}</b>{% if r.learn.received %}<span class="lr">{{ r.learn.received|num }} stems received</span>{% else %}<span class="lr">no grading yet</span>{% endif %}</td>
+<td class="r"><input type="number" step="0.1" min="0" max="99" name="rej_{{ r.v.pk }}" value="{{ r.v.reject_rate_pct }}" {% if not can_edit %}disabled{% endif %}>{% if r.learn.reject is not None %}<span class="lr">actual {{ r.learn.reject }}%</span>{% endif %}</td>
+{% for g, s, l in r.cells %}<td class="r"><input type="number" step="0.1" min="0" max="100" name="g_{{ r.v.pk }}_{{ g.pk }}" value="{{ s }}" placeholder="—" {% if not can_edit %}disabled{% endif %}>{% if l is not None %}<span class="lr">actual {{ l }}%</span>{% endif %}</td>{% endfor %}
+<td class="r">{% if r.total is not None %}<span class="{% if r.total != 100 %}bad{% endif %}">{{ r.total|floatformat:1 }}%</span>{% else %}<span class="lr">learned</span>{% endif %}</td>
+<td>{% if r.learn.mix and can_edit %}<label><input type="checkbox" name="learn_{{ r.v.pk }}" value="1" style="width:auto"> Use learned</label>{% endif %}</td></tr>{% endfor %}</table></div>
+{% if can_edit %}<div class="card sec" style="margin-top:14px"><div class="field" style="margin:0"><label>Reason for this change</label><input name="reason" placeholder="e.g. New season grading results"></div></div>
+<div class="actions"><button class="btn">Save</button><button class="btn ghost" name="learn_all" value="1">Use learned for every variety</button><a class="btn ghost" href="{% url 'forecast' %}">Cancel</a></div>{% endif %}</form>
+{% endblock %}

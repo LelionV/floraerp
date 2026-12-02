@@ -1,0 +1,10 @@
+<svg class="dia" viewBox="0 0 760 280" role="img" aria-label="Each due planting is cut in a batch; pack now or later, both end in the same boxes" font-size="13" font-family="system-ui,sans-serif">
+<defs><marker id="hp-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--d-edge)"/></marker></defs>
+<text x="24" y="30" font-size="15" font-weight="600" fill="var(--d-ink)">Every N days a planting is due a batch: pack now or later</text>
+<g fill="none" stroke="var(--d-edge)" stroke-width="1.25" marker-end="url(#hp-arrow)"><path d="M166 110H198"/><path d="M326 110H360"/><path d="M500 110H550"/><path d="M262 150V202"/><path d="M332 230H430V138"/><path d="M620 82V64H96V82"/></g>
+<g fill="none" stroke="var(--d-edge)" stroke-width="1.25"><rect x="26" y="82" width="140" height="56" rx="8"/><rect x="360" y="82" width="140" height="56" rx="8"/><rect x="550" y="82" width="140" height="56" rx="8"/><rect x="192" y="202" width="140" height="56" rx="8"/></g>
+<polygon points="198,110 262,70 326,110 262,150" fill="var(--d-accent-tint)" stroke="var(--d-accent)" stroke-width="2"/>
+<g text-anchor="middle" fill="var(--d-ink)" font-weight="600"><text x="96" y="106">Batch due</text><text x="262" y="114">Pack now?</text><text x="430" y="106">Grade &amp; reject</text><text x="620" y="106">Make boxes</text><text x="262" y="226">Batch saved</text></g>
+<g text-anchor="middle" fill="var(--d-quiet)" font-size="11.5"><text x="96" y="124">stems cut, batch code</text><text x="430" y="124">stems per grade</text><text x="620" y="124">into cold store?</text><text x="262" y="244">packhouse later</text></g>
+<g fill="var(--d-quiet)" font-size="11.5"><text x="343" y="102" text-anchor="middle">yes</text><text x="270" y="178">no</text><text x="438" y="182">later: Pack button</text><text x="358" y="58" text-anchor="middle">next batch after N days</text></g>
+</svg>

@@ -1,0 +1,8 @@
+<div class="card rep">{% if out.rows %}<table><thead><tr>{% for h in out.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead><tbody>
+{% for r in out.rows %}{% if r.cells %}<tr class="sub">{% for c in r.cells %}<td {% if c|isnum %}class="r"{% endif %}>{{ c|num }}</td>{% endfor %}</tr>
+{% else %}<tr>{% for c in r %}<td {% if c|isnum %}class="r"{% if out.heat and c %} style="background:var(--accent-soft)"{% endif %}{% endif %}>{{ c|num }}</td>{% endfor %}</tr>{% endif %}{% endfor %}</tbody>
+{% if out.totals %}<tfoot><tr>{% for c in out.totals %}<td {% if c|isnum %}class="r"{% endif %}><b>{{ c|num }}</b></td>{% endfor %}</tr></tfoot>{% endif %}</table>
+{% else %}<p style="margin:0">Nothing for this selection. Try a wider period or fewer filters.</p>{% endif %}
+{% if out.notes %}<p><small style="color:var(--mute)">{{ out.notes }}</small></p>{% endif %}</div>
+{% for s in out.sheets %}<div class="card rep" style="margin-top:16px"><h3 style="margin-top:0">{{ s.title }}</h3><table><thead><tr>{% for h in s.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+{% for r in s.rows %}<tr>{% for c in r %}<td {% if c|isnum %}class="r"{% endif %}>{{ c|num }}</td>{% endfor %}</tr>{% endfor %}</table></div>{% endfor %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}Standing orders{% endblock %}{% block content %}
+<div class="top"><div><h1>Standing orders</h1><small>Repeat orders. Real orders are created {{ ahead }} week{{ ahead|pluralize }} ahead and then behave like any other order.</small></div>
+<div class="row">{% if perms.sales.add_order %}<form method="post">{% csrf_token %}<button class="btn ghost">Create due orders now</button></form>{% endif %}{% if can_add %}<a class="btn" href="{% url 'standing_order_new' %}">New standing order</a>{% endif %}</div></div>
+<div class="help">Each standing order delivers on a fixed day (Day 1 = Monday … Day 7 = Sunday) every week or every few weeks. To skip a week, cancel that week's order: it is not created again. Changing a standing order changes future orders only. Pause it to stop new orders.</div>
+<div class="card"><table><thead><tr><th>Standing order</th><th>Delivery</th><th>Lines</th><th>Coming deliveries</th><th>Status</th><th></th></tr></thead>
+{% for r in rows %}<tr><td><b>{{ r.so.code }}</b><br><small>{{ r.so.customer }}{% if r.so.destination %} · {{ r.so.destination }}{% endif %}</small></td>
+<td>{{ r.so.schedule_label }}<br><small>from {{ r.so.first_week|weekno:True }}{% if r.so.last_week %} to {{ r.so.last_week|weekno:True }}{% endif %}</small></td>
+<td>{{ r.so.boxes }} boxes<br><small>{{ r.varieties }}</small></td>
+<td>{% for label, o in r.next %}{% if o %}<a class="pill {% if o.status == 'CANCELLED' %}bad{% else %}ok{% endif %}" href="{% url 'order' o.pk %}" title="{{ o.code }} · {{ o.get_status_display }}">{{ label }}</a> {% else %}<span class="pill" title="Not created yet">{{ label }}</span> {% endif %}{% empty %}<small>None in the coming weeks</small>{% endfor %}</td>
+<td>{% if r.so.is_active %}<span class="pill ok">Active</span>{% else %}<span class="pill">Paused</span>{% endif %}</td>
+<td><div class="row">{% if can_edit %}<a class="btn ghost sm" href="{% url 'standing_order_edit' r.so.pk %}">Edit</a><form method="post" action="{% url 'standing_order_toggle' r.so.pk %}">{% csrf_token %}<button class="btn ghost sm">{% if r.so.is_active %}Pause{% else %}Resume{% endif %}</button></form>{% endif %}
+<a class="btn ghost sm" href="{% url 'history_record' 'sales.standingorder' r.so.pk %}">History</a></div></td></tr>
+{% empty %}<tr><td colspan="6">No standing orders yet. Make one here, or open an order and use “Make it a standing order”.</td></tr>{% endfor %}</table>
+<p><small style="color:var(--mute)">Green = order created (click to open), grey = will be created when it comes within {{ ahead }} week{{ ahead|pluralize }}, red = cancelled (skipped week).</small></p></div>{% endblock %}

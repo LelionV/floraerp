@@ -1,0 +1,14 @@
+{% extends "print_base.html" %}{% block title %}Order confirmation {{ o.code }}{% endblock %}
+{% block actions %}<a href="{% url 'order_confirmation_xlsx' o.pk %}">Download Excel</a>{% if perms.packhouse.view_box %}<a href="{% url 'order_allocation' o.pk %}">Allocation sheet</a>{% endif %}<a href="{% url 'order' o.pk %}">Open order</a>{% endblock %}
+{% block doc %}<h1>ORDER CONFIRMATION</h1><b>{{ o.code }}</b><br>Ordered {{ o.created_at|wkday }}<br>{{ o.get_status_display }}{% endblock %}
+{% block body %}
+<div class="cols"><div><h4>Customer</h4><b>{{ o.customer.name }}</b> ({{ o.customer.code }})<br>{% if o.customer.contact_person %}{{ o.customer.contact_person }}<br>{% endif %}
+{{ o.customer.billing_address|linebreaksbr }}{% if o.customer.billing_address %}<br>{% endif %}{{ o.customer.city }} {{ o.customer.country }}{% if o.customer.tax_pin %}<br>Tax no. {{ o.customer.tax_pin }}{% endif %}</div>
+<div><h4>Order details</h4>Customer PO: <b>{{ o.customer_po|default:"—" }}</b><br>Delivery: <b>{{ o.delivery_label|default:"—" }}</b><br>Destination: {{ o.destination|default:"—" }}<br>
+Incoterm: {{ o.incoterm }} · Currency: {{ o.currency }}<br>Payment terms: {{ o.customer.payment_terms_days }} days</div></div>
+{% if o.delivery_instructions %}<h4>Delivery instructions</h4><p style="margin-top:0">{{ o.delivery_instructions|linebreaksbr }}</p>{% endif %}
+<table><thead><tr><th>#</th><th>Variety</th><th>Grade</th><th class="r">Stem cm</th><th class="r">Boxes</th><th class="r">Bunches/box</th><th class="r">Stems/bunch</th><th class="r">Total stems</th><th class="r">Price/stem</th><th class="r">Amount</th></tr></thead><tbody>
+{% for l in lines %}<tr><td>{{ forloop.counter }}</td><td><b>{{ l.variety }}</b></td><td>{{ l.grade }}</td><td class="r">{{ l.stem_length_cm }}</td><td class="r">{{ l.boxes_ordered }}</td><td class="r">{{ l.bunches_per_box }}</td><td class="r">{{ l.stems_per_bunch }}</td><td class="r">{{ l.stems }}</td><td class="r">{{ l.price_per_stem }}</td><td class="r">{{ l.value|floatformat:2 }}</td></tr>{% endfor %}</tbody>
+<tfoot><tr><td colspan="4">Total</td><td class="r">{{ o.boxes_ordered }}</td><td colspan="2"></td><td class="r">{{ total_stems }}</td><td></td><td class="r">{{ o.total_value|floatformat:2 }} {{ o.currency }}</td></tr></tfoot></table>
+{% if o.customer.packing_notes %}<h4 style="margin-top:14px">Packing and labelling</h4><p style="margin-top:0">{{ o.customer.packing_notes|linebreaksbr }}</p>{% endif %}
+<div class="sign"><div>Confirmed for {{ COMPANY.name }}</div><div>Accepted for {{ o.customer.name }}</div></div>{% endblock %}

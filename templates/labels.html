@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}Box labels{% endblock %}{% block content %}
+<div class="top"><div><h1>Box labels</h1><small>{{ w }} × {{ h }} mm labels with the box number, planting week, harvest week, stems and the customer, straight from the system.</small></div>
+<div class="row noprint">{% if can_allocate %}<form method="post" action="{% url 'allocate_all' %}">{% csrf_token %}<button class="btn ghost">Allocate all confirmed orders</button></form>{% endif %}
+<a class="btn" href="{% url 'labels_print' %}?stock=1&need=1">Print stock labels</a></div></div>
+<div class="help">{{ need }} label{{ need|pluralize }} to print. A label needs printing when the box has none, or when its customer changed after printing. Pick an order below to print its labels.</div>
+<div class="card"><table><thead><tr><th>Order</th><th>Customer</th><th>Delivery</th><th class="r">Boxes</th><th class="r">To print</th><th></th></tr></thead>
+{% for g in rows %}<tr>{% if g.order %}<td><a href="{% url 'order' g.order.pk %}"><b>{{ g.order.code }}</b></a></td><td>{{ g.order.customer }}</td><td>{{ g.order.requested_delivery|wkday|default:"—" }}</td>
+{% else %}<td colspan="3"><b>Stock</b> <small style="display:inline">not allocated to an order</small></td>{% endif %}
+<td class="r">{{ g.total }}</td><td class="r">{% if g.need %}<span class="pill bad">{{ g.need }}</span>{% else %}<span class="pill ok">done</span>{% endif %}</td>
+<td><div class="row"><a class="btn sm" href="{% url 'labels_print' %}?{% if g.order %}order={{ g.order.pk }}{% else %}stock=1{% endif %}&need=1">Print needed</a>
+<a class="btn ghost sm" href="{% url 'labels_print' %}?{% if g.order %}order={{ g.order.pk }}{% else %}stock=1{% endif %}">All</a></div></td></tr>
+{% empty %}<tr><td colspan="6">No boxes in stock yet.</td></tr>{% endfor %}</table></div>{% endblock %}

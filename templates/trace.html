@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block content %}
+<div class="top"><h1>Trace a box</h1></div>
+<form class="row card" style="max-width:520px;margin-bottom:18px"><input name="code" value="{{ code }}" placeholder="BX-2026-00001"><button class="btn">Trace</button></form>
+{% if chain %}<div class="card"><ul class="chain">{% for k, v in chain %}<li><small>{{ k }}</small><b>{{ v }}</b></li>{% endfor %}</ul></div>
+<div class="card" style="margin-top:18px"><h3 style="margin-top:0">Status history</h3><table><thead><tr><th>Status</th><th>Stems</th><th>By</th><th>When</th></tr></thead>
+{% for e in events %}<tr><td>{{ e.status }}</td><td>{{ e.quantity }}</td><td>{{ e.user|default:"—" }}</td><td>{{ e.at|wkday_time }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% endblock %}

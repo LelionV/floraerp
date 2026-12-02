@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}Deliveries{% endblock %}{% block content %}
+<div class="top"><div><h1>Deliveries</h1><small>{{ start|weekno:True }} · Day 1 (Monday) to Day 7 (Sunday)</small></div>
+<div class="row noprint"><form class="row" style="gap:4px" title="Jump to a week"><input name="wk" type="number" min="1" max="53" placeholder="Week no." style="width:110px"><button class="btn ghost sm">Go</button></form><a class="btn ghost" href="?week={{ prev|date:'Y-m-d' }}">← Previous</a><a class="btn ghost" href="?week={{ today|date:'Y-m-d' }}">This week</a><a class="btn ghost" href="?week={{ next|date:'Y-m-d' }}">Next →</a>
+{% if perms.sales.change_order and perms.packhouse.change_box %}<form method="post" action="{% url 'allocate_all' %}">{% csrf_token %}<button class="btn ghost">Allocate all orders</button></form>{% endif %}
+{% if perms.sales.add_order %}<a class="btn" href="{% url 'order_new' %}">New order</a>{% endif %}</div></div>
+{% for d, orders in days %}<div class="card" style="margin-bottom:12px;{% if d == today %}border-color:var(--accent){% endif %}">
+<div class="top" style="margin:0 0 8px"><h3 style="margin:0">{{ d|dayno }} <small style="font-weight:400;color:var(--mute)">{{ d|dayname }}</small>{% if d == today %} <span class="pill">Today</span>{% endif %}</h3>
+{% if perms.sales.add_order %}<a class="btn ghost sm noprint" href="{% url 'order_new' %}?date={{ d|date:'Y-m-d' }}">+ Order for this day</a>{% endif %}</div>
+{% if orders %}<table>{% for o in orders %}<tr><td><a href="{% url 'order' o.pk %}"><b>{{ o.code }}</b></a></td><td>{{ o.customer }}</td><td>{{ o.destination|default:"—" }}</td>
+<td style="width:28%"><div class="prog"><i style="width:{{ o.pct }}%"></i></div><small>{{ o.boxes_allocated }} / {{ o.boxes_ordered }} boxes allocated</small></td>
+<td>{% if o.pct < 100 and d <= soon and o.status != 'SHIPPED' %}<span class="pill bad">Needs allocation</span>{% else %}<span class="pill">{{ o.get_status_display }}</span>{% endif %}</td></tr>{% endfor %}</table>
+{% else %}<small>Nothing due.</small>{% endif %}</div>{% endfor %}
+{% if undated %}<div class="card"><h3 style="margin-top:0">Booked for the week, no day set</h3><table>{% for o in undated %}<tr><td><a href="{% url 'order' o.pk %}"><b>{{ o.code }}</b></a></td><td>{{ o.customer }}</td><td>{{ o.get_status_display }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% endblock %}

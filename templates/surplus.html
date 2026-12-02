@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Cold-store surplus{% endblock %}{% block content %}
+<div class="top"><div><h1>Cold-store surplus</h1><small>Boxes in the cold store that no order has claimed, oldest first.</small></div>
+<div class="row noprint"><a class="btn ghost" href="{% url 'surplus_export' %}">Export Excel</a>{% if perms.sales.add_order %}<a class="btn" href="{% url 'order_new' %}">Sell into a new order</a>{% endif %}</div></div>
+<div class="nums"><div class="card num"><b>{{ total_boxes }}</b><span>unsold boxes</span></div><div class="card num"><b>{{ total_stems }}</b><span>unsold stems</span></div></div>
+<div class="card"><table><thead><tr><th>Variety</th><th>Grade</th><th>Boxes</th><th>Stems</th><th>Oldest (days)</th><th>Vase life left (days)</th><th>Where</th><th></th></tr></thead>
+{% for g in groups %}<tr><td><b>{{ g.variety }}</b><br><small>{{ g.variety.colour }}</small></td><td>{{ g.grade }}</td><td>{{ g.boxes }}</td><td>{{ g.stems }}</td><td>{{ g.oldest }}</td><td>{{ g.life_left }}</td><td>{{ g.locations }}</td>
+<td>{% if g.oldest > max_days or g.life_left < 5 %}<span class="pill bad">Sell first</span>{% else %}<span class="pill ok">Fresh</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="8">No unsold boxes in the cold store. Everything stored is reserved for an order.</td></tr>{% endfor %}</table></div>{% endblock %}

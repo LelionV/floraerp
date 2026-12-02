@@ -1,0 +1,108 @@
+{% extends "base.html" %}{% block title %}{% if order %}Edit {{ order.code }}{% else %}New order{% endif %}{% endblock %}{% block content %}
+<div class="top"><h1>{% if order %}Edit {{ order.code }}{% else %}New order{% endif %}</h1>{% if order %}<a class="btn ghost" href="{% url 'order' order.pk %}">Back to order</a>{% endif %}</div>
+<form method="post" id="f">{% csrf_token %}<input type="hidden" name="payload" id="payload"><input type="hidden" name="week" id="week">
+<div class="card" style="margin-bottom:18px"><div class="grid2" style="margin:0">
+<div><div class="field"><label>Customer <span class="req">*</span></label><select name="customer" id="customer" required data-rec="{{ rec_customers }}" {% if perms.sales.add_customer %}data-new="sales.customer" data-quick="sales.customer" data-noun="customer"{% endif %}><option value="">Choose a customer</option>
+{% for c in customers %}<option value="{{ c.pk }}" data-city="{{ c.city }}" {% if src.customer == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}{% if c.country %} · {{ c.country }}{% endif %}</option>{% endfor %}</select>
+<div id="repeat" style="margin-top:6px"></div></div>
+<div class="field"><label>Delivery week and day <span class="req">*</span> <small style="display:inline;font-weight:400">Day 1 = Monday … Day 7 = Sunday</small></label><input type="date" name="delivery_date" id="ddate" value="{{ delivery|date:'Y-m-d' }}" required {% if not order %}min="{{ today|date:'Y-m-d' }}"{% endif %}>
+<div class="row" style="margin-top:6px;flex-wrap:wrap"><button type="button" class="chip" data-add="1">Tomorrow</button><button type="button" class="chip" data-add="3">In 3 days</button><button type="button" class="chip" data-mon="1">Next week · Day 1</button></div>
+<small id="wk"></small></div></div>
+<div><div class="field"><label>Customer PO number</label><input name="customer_po" value="{{ src.customer_po|default:'' }}"></div>
+<div class="field"><label>Destination (airport / city)</label><input name="destination" id="dest" value="{{ src.destination|default:'' }}"></div></div></div>
+<div class="grid2" style="margin:0"><div class="field"><label>Delivery instructions</label><textarea name="delivery_instructions" rows="2">{{ src.delivery_instructions|default:'' }}</textarea></div>
+<div class="field"><label>Status</label><select name="status">{% for k, n in statuses %}<option value="{{ k }}" {% if src.status|default:"CONFIRMED" == k %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div></div>
+<div class="field" style="margin:8px 0 0"><label style="font-weight:400"><input type="checkbox" name="allocate" checked> Allocate boxes from the cold store when I save</label></div></div>
+
+<div class="card" style="margin-bottom:18px"><h3 style="margin-top:0">Add a line</h3>
+<div id="chips" class="row" style="flex-wrap:wrap;margin-bottom:12px"></div>
+<div class="addbar">
+<div class="field"><label>Variety (recommended first, or type to filter)</label><select id="v"></select></div>
+<div class="field"><label>Grade</label><select id="g"></select></div>
+<div class="field"><label>Boxes</label><input id="b" type="number" min="1"></div>
+<div class="field"><label>Stem cm</label><input id="s" type="number"></div>
+<div class="field"><label>Price / stem</label><input id="p" type="number" step="0.001" min="0"></div>
+<div class="field"><button type="button" class="btn" id="add">Add line</button></div></div>
+<div id="info" class="msg" style="display:none;margin:12px 0 0"></div></div>
+
+<div class="card" style="margin-bottom:18px"><h3 style="margin-top:0">Order lines</h3>
+<table><thead><tr><th>Variety</th><th>Grade</th><th>Stem cm</th><th>Boxes</th><th>Stems</th><th>Price / stem</th><th>Value</th><th>Stock check</th><th></th></tr></thead>
+<tbody id="lines"></tbody><tfoot id="tot"></tfoot></table></div>
+
+{% if order %}<div class="card" style="margin-bottom:18px"><div class="field" style="margin:0"><label>Reason for this change <span class="req">*</span></label><textarea name="reason" rows="2" required>{{ src.reason|default:'' }}</textarea></div></div>{% endif %}
+<div class="row"><button class="btn">Save order</button><button class="btn ghost" name="then" value="labels">Save &amp; print labels</button><a class="btn ghost" href="{% if order %}{% url 'order' order.pk %}{% else %}{% url 'list' 'sales.order' %}{% endif %}">Cancel</a></div></form>
+{{ grades|json_script:"grades" }}{{ init|json_script:"init" }}
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),n0=x=>+x||0;
+const G=JSON.parse($('#grades').textContent);let lines=JSON.parse($('#init').textContent),ROWS=[];const row=id=>ROWS.find(r=>r.id==id);
+const S=(sel,v)=>{const e=$(sel);e.value=v;e.dispatchEvent(new Event('combo:sync'))};
+const focusSel=sel=>{const i=$(sel).closest('.combo')?.querySelector('input.ci');(i||$(sel)).focus()};
+const pad=n=>String(n).padStart(2,'0'),iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+function isoWeek(d){const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())),day=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-day);return Math.ceil(((t-new Date(Date.UTC(t.getUTCFullYear(),0,1)))/864e5+1)/7)}
+function weekInfo(){const v=$('#ddate').value;if(!v){$('#wk').textContent='';$('#week').value='';return false}
+  const d=new Date(v+'T00:00:00'),m=new Date(d);m.setDate(m.getDate()-((m.getDay()+6)%7));const e=new Date(m);e.setDate(e.getDate()+6);const f=x=>x.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+  $('#week').value=iso(m);$('#wk').textContent=`Week ${isoWeek(d)} · Day ${(d.getDay()+6)%7+1} (${d.toLocaleDateString('en-GB',{weekday:'long'})})`;return true}
+$('#g').innerHTML=G.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('');
+async function load(){
+  if(!$('#week').value)return;
+  const q=new URLSearchParams({week:$('#week').value,all:1,customer:$('#customer').value,exclude_order:'{{ order.pk|default:"" }}'});
+  const r=await fetch('/api/availability/?'+q,{credentials:'same-origin'});ROWS=r.ok?await r.json():[];
+  const o=v=>`<option value="${v.id}">${esc(v.name)} — ${esc(v.short)}</option>`,rec=ROWS.filter(v=>v.rank<4),oth=ROWS.filter(v=>v.rank>=4);
+  $('#v').innerHTML='<option value="">Choose a variety</option>'+(rec.length?`<optgroup label="Recommended for this week">${rec.map(o).join('')}</optgroup>`:'')+(oth.length?`<optgroup label="Other varieties">${oth.map(o).join('')}</optgroup>`:'');
+  $('#chips').innerHTML=rec.slice(0,4).map(v=>`<button type="button" class="chip star" data-id="${v.id}">${esc(v.name)} · ${esc(v.short)}</button>`).join('');
+  $('#info').style.display='none';draw();
+}
+function pick(id){const v=row(id),info=$('#info');S('#v',id||'');if(!v){info.style.display='none';return}
+  $('#g').dataset.rec=v.suggest_grade||'';S('#g',v.suggest_grade||G[0]?.id);$('#s').value=v.stem_length_cm;const lp=listPrice(v);$('#p').value=lp??v.last_price??'';
+  $('#b').value=v.cold_old?v.cold_old:Math.max(1,Math.min(5,Math.floor(Math.max(v.open,0)/v.per_box)));
+  info.style.display='block';
+  const GN=id=>(G.find(x=>String(x.id)===String(id))||{}).name||'?',gk=Object.keys(v.grades||{});
+  info.innerHTML=`<b>${esc(v.name)}</b>: ${v.gross.toLocaleString()} stems to cut, ~${v.rejects.toLocaleString()} rejects, <b>${v.forecast.toLocaleString()} sellable</b>; ${v.booked.toLocaleString()} booked, <b>${v.open.toLocaleString()} open</b> (about ${Math.max(0,Math.floor(v.open/v.per_box))} boxes). Cold store: ${v.cold_boxes} unsold boxes${v.cold_old?`, ${v.cold_old} ageing`:''}.`
+   +(gk.length?'<br>Open by grade: '+gk.map(g=>`${esc(GN(g))} <b>${v.grades[g].open.toLocaleString()}</b>`).join(' · '):'')
+   +(v.bookings.length?'<br>Already booked by '+v.bookings.map(b=>`<a href="/order/${b.order_id}/">${esc(b.order)}</a> (${esc(b.customer)}, ${b.boxes} boxes)`).join(', '):'')
+   +(lp!=null?'<br>Price from the price list.':v.last_price!=null?'<br>Price filled from this customer\'s last order.':'');
+  $('#b').focus();$('#b').select();}
+function add(){const v=row($('#v').value),b=n0($('#b').value);if(!v||b<1)return false;
+  const g=G.find(x=>x.id==$('#g').value),ex=lines.find(l=>l.variety==v.id&&l.grade==g.id);
+  if(ex)ex.boxes+=b;else lines.push({id:null,variety:v.id,vname:v.name,grade:g.id,gname:g.name,boxes:b,stem_length_cm:n0($('#s').value)||v.stem_length_cm,price_per_stem:n0($('#p').value),allocated:0});
+  S('#v','');$('#b').value='';$('#p').value='';$('#info').style.display='none';draw();focusSel('#v');return true;}
+function draw(){
+  $('#lines').innerHTML=lines.length?lines.map((l,i)=>`<tr><td><b>${esc(l.vname)}</b>${l.allocated?`<br><small>${l.allocated} boxes allocated</small>`:''}</td><td>${esc(l.gname)}</td>
+   <td><input type="number" style="width:80px" data-i="${i}" data-k="stem_length_cm" value="${l.stem_length_cm}"></td>
+   <td><input type="number" style="width:80px" min="${l.allocated||1}" data-i="${i}" data-k="boxes" value="${l.boxes}"></td>
+   <td id="st${i}"></td><td><input type="number" step="0.001" min="0" style="width:100px" data-i="${i}" data-k="price_per_stem" value="${l.price_per_stem}"></td>
+   <td id="val${i}"></td><td id="ok${i}"></td>
+   <td><button type="button" class="btn ghost sm" data-rm="${i}" ${l.allocated?'disabled title="Release allocated boxes first"':''}>Remove</button></td></tr>`).join('')
+   :'<tr><td colspan="9">No lines yet. Pick a variety above and add the first one.</td></tr>';
+  paint();}
+function paint(){const need={},needG={};
+  lines.forEach(l=>{const v=row(l.variety);l._per=v?v.per_box:100;need[l.variety]=(need[l.variety]||0)+l.boxes*l._per;const k=l.variety+'_'+l.grade;needG[k]=(needG[k]||0)+l.boxes*l._per});
+  let B=0,S_=0,V=0;
+  lines.forEach((l,i)=>{const v=row(l.variety),st=l.boxes*l._per;B+=l.boxes;S_+=st;V+=st*l.price_per_stem;
+   $('#st'+i).textContent=st.toLocaleString();$('#val'+i).textContent=(st*l.price_per_stem).toFixed(2);
+   let t='Within schedule',c='ok';
+   if(v){const byG=v.grades&&Object.keys(v.grades).length,gr=byG?v.grades[String(l.grade)]:null;
+     const free=Math.max(byG?(gr?gr.open:0):v.open,0),n=byG?needG[l.variety+'_'+l.grade]:need[l.variety];
+     if(n>free+v.cold_stems){t='Over by '+(n-free-v.cold_stems).toLocaleString()+' stems'+(byG?' in this grade':'');c='bad'}else if(n>free){t='Uses cold-store stock';c=''}else if(byG){t='Within grade forecast'}}
+   $('#ok'+i).innerHTML=`<span class="pill ${c}">${t}</span>`;});
+  $('#tot').innerHTML=lines.length?`<tr><td colspan="3"><b>Total</b></td><td><b>${B}</b></td><td><b>${S_.toLocaleString()}</b></td><td></td><td><b>${V.toFixed(2)}</b></td><td colspan="2"></td></tr>`:'';}
+async function offerRepeat(){const box=$('#repeat'),c=$('#customer').value;box.innerHTML='';if(!c||lines.length||'{{ order.pk|default:"" }}')return;
+  const r=await fetch('/api/customers/'+c+'/last-order/',{credentials:'same-origin'}),d=r.ok?await r.json():{};if(!d.lines||!d.lines.length)return;
+  box.innerHTML=`<button type="button" class="chip star">↻ Repeat ${esc(d.code)} (${d.boxes} boxes)</button>`;
+  box.firstChild.onclick=()=>{lines=d.lines;box.innerHTML='';draw()}}
+$('#lines').addEventListener('input',e=>{const t=e.target,l=lines[t.dataset.i];if(!l)return;l[t.dataset.k]=n0(t.value);paint()});
+$('#lines').addEventListener('click',e=>{const i=e.target.dataset.rm;if(i!=null){lines.splice(i,1);draw()}});
+$('#v').addEventListener('change',e=>pick(e.target.value));
+function listPrice(v){const P=v&&v.prices;if(!P)return null;const g=String($('#g').value),cm=String(+$('#s').value||v.stem_length_cm),a=P[g]||{},b=P['*']||{};
+  return a[cm]??a['*']??b[cm]??b['*']??null}
+['#g','#s'].forEach(k=>$(k).addEventListener('change',()=>{const v=row($('#v').value),lp=listPrice(v);if(lp!=null)$('#p').value=lp}));
+$('#chips').addEventListener('click',e=>{const id=e.target.dataset.id;if(id)pick(id)});
+$('#add').addEventListener('click',add);
+['b','s','p'].forEach(k=>$('#'+k).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();add()}}));
+$('#ddate').addEventListener('change',()=>{if(weekInfo())load()});
+document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const d=new Date();d.setDate(d.getDate()+ +b.dataset.add);$('#ddate').value=iso(d);$('#ddate').dispatchEvent(new Event('change'))});
+document.querySelectorAll('[data-mon]').forEach(b=>b.onclick=()=>{const d=new Date();d.setDate(d.getDate()+((1-d.getDay()+7)%7||7));$('#ddate').value=iso(d);$('#ddate').dispatchEvent(new Event('change'))});
+$('#customer').addEventListener('change',e=>{const c=e.target.selectedOptions[0].dataset.city;if(c&&!$('#dest').value)$('#dest').value=c;load();offerRepeat()});
+$('#f').addEventListener('submit',()=>{if($('#v').value&&$('#b').value)add();$('#payload').value=JSON.stringify(lines)});
+weekInfo();load();offerRepeat();
+</script>{% endblock %}

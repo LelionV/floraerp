@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Reports{% endblock %}{% block content %}
+<div class="top"><div><h1>Reports</h1><small>Pick a ready-made report, or build your own and save it for everyone. Every report exports to Excel and prints.</small></div>
+{% if can_build %}<div class="row"><a class="btn" href="{% url 'report_builder' %}">Build a custom report</a></div>{% endif %}</div>
+{% if saved %}<div class="card" style="margin-bottom:18px"><h3 style="margin-top:0">Custom reports</h3><table>
+<thead><tr><th>Report</th><th>Data</th><th>Period</th><th>Made by</th><th></th></tr></thead>
+{% for r in saved %}<tr><td><a href="{% url 'report_custom' r.pk %}"><b>{{ r.name }}</b></a>{% if r.description %}<br><small>{{ r.description }}</small>{% endif %}{% if not r.shared %} <span class="pill">Only me</span>{% endif %}</td>
+<td>{{ r.ds_label }}</td><td>{{ r.get_period_display }}</td><td>{{ r.created_by|default:"—" }}</td>
+<td><div class="row"><a class="btn ghost sm" href="{% url 'report_custom' r.pk %}">Open</a><a class="btn ghost sm" href="{% url 'report_custom' r.pk %}?export=xlsx">Excel</a>{% if r.created_by_id == user.pk or perms.reports.change_savedreport %}<a class="btn ghost sm" href="{% url 'report_builder_edit' r.pk %}">Edit</a>{% endif %}</div></td></tr>{% endfor %}</table></div>{% endif %}
+<div class="grid2">{% for g, items in groups %}<div class="card"><h3 style="margin-top:0">{{ g }}</h3>
+{% for r in items %}<div style="padding:8px 0;border-bottom:1px solid var(--line)"><a href="{% url 'report' r.key %}"><b>{{ r.title }}</b></a><br><small style="color:var(--mute)">{{ r.description }}</small></div>{% endfor %}</div>{% endfor %}</div>
+{% endblock %}

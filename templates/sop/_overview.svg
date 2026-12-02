@@ -1,0 +1,13 @@
+<svg class="dia" viewBox="0 0 760 300" role="img" aria-label="Farm and sales meet in the cold store, where boxes go to orders" font-size="13" font-family="system-ui,sans-serif">
+<defs><marker id="ov-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--d-edge)"/></marker></defs>
+<text x="24" y="30" font-size="15" font-weight="600" fill="var(--d-ink)">Farm and sales meet in the cold store, where boxes go to orders</text>
+<text x="24" y="64" font-size="11.5" font-weight="600" fill="var(--d-quiet)">FARM</text><text x="24" y="164" font-size="11.5" font-weight="600" fill="var(--d-quiet)">SALES</text>
+<g fill="none" stroke="var(--d-edge)" stroke-width="1.25" marker-end="url(#ov-arrow)">
+<path d="M152 100H168"/><path d="M296 100H312"/><path d="M152 200H168"/><path d="M232 128V172"/><path d="M440 100H520V122"/><path d="M296 200H520V178"/><path d="M584 150H600"/></g>
+<text x="240" y="154" font-size="11.5" fill="var(--d-quiet)">availability</text>
+<g fill="none" stroke="var(--d-edge)" stroke-width="1.25"><rect x="24" y="72" width="128" height="56" rx="8"/><rect x="168" y="72" width="128" height="56" rx="8"/><rect x="312" y="72" width="128" height="56" rx="8"/><rect x="24" y="172" width="128" height="56" rx="8"/><rect x="168" y="172" width="128" height="56" rx="8"/><rect x="600" y="122" width="128" height="56" rx="8"/></g>
+<rect x="456" y="122" width="128" height="56" rx="8" fill="var(--d-accent-tint)" stroke="var(--d-accent)" stroke-width="2"/>
+<g text-anchor="middle" fill="var(--d-ink)" font-weight="600"><text x="88" y="96">Plantings</text><text x="232" y="96">Forecast</text><text x="376" y="96">Harvest &amp; pack</text><text x="88" y="196">Price lists</text><text x="232" y="196">Orders</text><text x="520" y="146">Cold store</text><text x="664" y="146">Label &amp; ship</text></g>
+<g text-anchor="middle" fill="var(--d-quiet)" font-size="11.5"><text x="88" y="114">block, variety</text><text x="232" y="114">stems per week</text><text x="376" y="114">daily batches, SOP 2</text><text x="88" y="214">price per stem</text><text x="232" y="214">3 ways in, SOP 1</text><text x="520" y="164" fill="var(--d-ink)">boxes allocated</text><text x="664" y="164">SOP 3</text></g>
+<rect x="24" y="244" width="712" height="36" rx="8" fill="var(--d-tint)" stroke="var(--d-edge)" stroke-width="1.25"/><text x="380" y="266" text-anchor="middle" fill="var(--d-ink)">Calendar, reports and History follow every step (SOP 4 and 5)</text>
+</svg>

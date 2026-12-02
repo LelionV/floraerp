@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% block title %}Forecast{% endblock %}{% block content %}
+<style>.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}.tabs a{padding:7px 14px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:14px}.tabs a.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.fc td,.fc th{padding:6px 8px;white-space:nowrap}.fc tr.v td{background:var(--bg);font-weight:600;border-top:2px solid var(--line)}.fc tr.g td:first-child{padding-left:22px}.fc .neg{color:#b3261e;font-weight:600}.fc .now{background:var(--accent-soft)}
+.fc .sub{color:var(--mute);font-size:12px}</style>
+<div class="top"><div><h1>Forecast</h1><small>Stems to cut, expected rejects, sellable stems per grade, what is booked and what is still open. Weeks run Day 1 (Monday) to Day 7.</small></div>
+<div class="row noprint" style="flex-wrap:wrap"><a class="btn ghost" href="{% url 'forecast_export' %}?{{ qs }}">Export Excel</a>{% if can_mix %}<a class="btn ghost" href="{% url 'grade_mix' %}">Grade mix &amp; reject rates</a>{% endif %}
+{% if can_rebuild %}<form method="post" action="{% url 'forecast_rebuild' %}">{% csrf_token %}<button class="btn ghost">Recalculate</button></form>{% endif %}
+{% if perms.production.add_planting %}<a class="btn" href="{% url 'new' 'production.planting' %}">New planting</a>{% endif %}</div></div>
+<div class="tabs noprint">{% for k, n in views %}<a href="?view={{ k }}{% if variety %}&variety={{ variety }}{% endif %}" class="{% if view == k %}on{% endif %}">{{ n }}</a>{% endfor %}
+<form class="row" style="gap:6px;margin-left:auto"><input type="hidden" name="view" value="{{ view }}"><select name="variety" onchange="this.form.submit()" style="min-width:200px"><option value="">All varieties</option>{% for pk, n in varieties %}<option value="{{ pk }}" {% if variety == pk|stringformat:"s" %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></form></div>
+
+{% if view == "grade" %}
+{% include "_window.html" %}
+{% if charts %}{% include "_charts.html" %}{% endif %}
+<div class="card fc"><table><thead><tr><th>Variety / grade</th><th></th>{% for w in weeks %}<th class="r {% if w == this_week %}now{% endif %}">{{ w|weekno }}</th>{% endfor %}</tr></thead>
+{% for r in rows %}
+<tr class="v"><td>{{ r.v.name }}<div class="sub" style="font-weight:400">{{ r.reject_pct }}% rejects · mix {% if r.source == "set" %}set{% elif r.source == "learned" %}learned from grading{% else %}<span class="neg">not set</span>{% endif %}{% for g, s in r.mix %} · {{ g.name }} {{ s }}%{% endfor %}</div></td><td class="sub">Cut</td>{% for c in r.cells %}<td class="r {% if c.w == this_week %}now{% endif %}">{{ c.gross|num }}{% if c.w <= this_week and c.cut %}<div class="sub">{{ c.cut|num }} cut</div>{% endif %}</td>{% endfor %}</tr>
+<tr><td></td><td class="sub">− Rejects</td>{% for c in r.cells %}<td class="r sub {% if c.w == this_week %}now{% endif %}">{{ c.reject|num }}</td>{% endfor %}</tr>
+<tr><td></td><td class="sub"><b>= Sellable</b></td>{% for c in r.cells %}<td class="r {% if c.w == this_week %}now{% endif %}"><b>{{ c.sellable|num }}</b></td>{% endfor %}</tr>
+{% for g in grades %}<tr class="g"><td>{{ g.name }}</td><td class="sub">forecast · booked · <b>open</b></td>
+{% for c in r.cells %}{% with x=c.grades|get:g.pk %}<td class="r {% if c.w == this_week %}now{% endif %}">{% if x.forecast or x.booked %}{{ x.forecast|num }} · {{ x.booked|num }}<div class="{% if x.open < 0 %}neg{% endif %}"><b>{{ x.open|num }}</b></div>{% if x.graded %}<div class="sub">{{ x.graded|num }} graded</div>{% endif %}{% else %}<span class="sub">·</span>{% endif %}</td>{% endwith %}{% endfor %}</tr>{% endfor %}
+{% if r.cells.0.ungraded or r.source == "none" %}<tr class="g"><td class="sub">Not split by grade</td><td class="sub">set the grade mix</td>{% for c in r.cells %}<td class="r sub">{{ c.ungraded|num }}</td>{% endfor %}</tr>{% endif %}
+{% empty %}<tr><td colspan="30">Nothing forecast in these weeks. Add plantings (the forecast follows) or widen the window.</td></tr>{% endfor %}
+{% if rows %}<tfoot><tr class="v"><td>All varieties</td><td class="sub">Cut</td>{% for w, t in totals %}<td class="r">{{ t.gross|num }}</td>{% endfor %}</tr>
+<tr><td></td><td class="sub"><b>Sellable</b> · booked</td>{% for w, t in totals %}<td class="r"><b>{{ t.sellable|num }}</b><div class="sub">{{ t.booked|num }} booked</div></td>{% endfor %}</tr>
+{% for g, cells in gtotals %}<tr class="g"><td>{{ g.name }}</td><td class="sub">forecast · booked</td>{% for x in cells %}<td class="r">{{ x.forecast|num }} · {{ x.booked|num }}</td>{% endfor %}</tr>{% endfor %}</tfoot>{% endif %}</table>
+<p class="sub" style="margin:10px 0 0">Open = grade forecast − booked in that grade; red = booked beyond the forecast. Past weeks also show what was actually cut and graded.</p></div>
+
+{% elif view == "planting" %}
+{% include "_window.html" %}
+<div class="card fc"><table><thead><tr><th>Planting</th><th>Planted</th><th>First harvest</th><th class="r">Plants</th>{% for w in weeks %}<th class="r {% if w == this_week %}now{% endif %}">{{ w|weekno }}</th>{% endfor %}</tr></thead>
+{% for r in rows %}<tr><td><b>{{ r.p.code }}</b><br><small>{{ r.p.variety }} · {{ r.p.block }} · every {{ r.p.interval }} d</small></td><td>{{ r.p.planted_on|wkday_short }}</td><td>{{ r.p.first_harvest_date|wkday_short }}</td><td class="r">{{ r.p.plants_count|num }}</td>
+{% for w, c in r.cells %}<td class="r {% if w == this_week %}now{% endif %}">{% if w <= this_week and c.a %}<b>{{ c.a|num }}</b>{% if c.f %}<div class="sub">{{ c.f|num }} fc</div>{% endif %}{% elif c.f %}{{ c.f|num }}<div class="sub">−{{ c.r|num }} rej</div>{% else %}<span class="sub">·</span>{% endif %}</td>{% endfor %}</tr>
+{% empty %}<tr><td colspan="30">No active plantings.</td></tr>{% endfor %}
+{% if rows %}<tfoot><tr><td colspan="4">Total stems to cut</td>{% for w, t in totals %}<td class="r">{% if w <= this_week and t.a %}<b>{{ t.a|num }}</b>{% else %}{{ t.f|num }}{% endif %}</td>{% endfor %}</tr></tfoot>{% endif %}</table>
+<p class="sub" style="margin:10px 0 0">Bold = actually cut. “rej” = expected rejects from the variety's reject rate. Edit a week on Production → Cultivation schedule; edited weeks are kept when recalculating.</p></div>
+
+{% else %}
+<form class="row noprint" style="gap:8px;margin-bottom:12px"><input type="hidden" name="view" value="accuracy"><label>Look back</label><select name="n" data-plain="1" style="width:auto" onchange="this.form.submit()"><option value="4" {% if n == 4 %}selected{% endif %}>4 weeks</option><option value="8" {% if n == 8 %}selected{% endif %}>8 weeks</option><option value="13" {% if n == 13 %}selected{% endif %}>13 weeks</option><option value="26" {% if n == 26 %}selected{% endif %}>26 weeks</option></select></form>
+{% if charts %}{% include "_charts.html" %}{% endif %}
+<div class="card fc"><table><thead><tr><th>Variety</th><th class="r">Forecast cut</th><th class="r">Actually cut</th><th class="r">Accuracy</th><th class="r">Bias</th><th class="r">Yield now</th><th class="r">Suggested</th><th></th></tr></thead>
+{% for r in rows %}<tr><td><b>{{ r.v.name }}</b><div class="sub">{% for c in r.cells %}{% if c.fc or c.act %}W{{ c.w|date:"W" }} {{ c.act|num }}/{{ c.fc|num }}{% if not forloop.last %} · {% endif %}{% endif %}{% endfor %}</div></td>
+<td class="r">{{ r.fc|num }}</td><td class="r">{{ r.act|num }}</td><td class="r">{% if r.accuracy is not None %}<span class="pill {% if r.accuracy >= 85 %}ok{% elif r.accuracy < 70 %}bad{% endif %}">{{ r.accuracy }}%</span>{% else %}—{% endif %}</td>
+<td class="r">{% if r.bias is not None %}{% if r.bias > 0 %}+{% endif %}{{ r.bias }}%{% else %}—{% endif %}</td><td class="r">{{ r.yield_now }}</td><td class="r">{{ r.yield_suggest|default:"—" }}</td>
+<td>{% if can_apply and r.yield_suggest and r.yield_suggest != r.yield_now %}<form method="post" action="{% url 'apply_yield' r.v.pk %}">{% csrf_token %}<input type="hidden" name="value" value="{{ r.yield_suggest }}"><button class="btn ghost sm" title="Set stems per plant per week to {{ r.yield_suggest }} and regenerate the forecast">Use {{ r.yield_suggest }}</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="8">No forecast or harvests in these weeks yet.</td></tr>{% endfor %}</table>
+<p class="sub" style="margin:10px 0 0">Accuracy = 100% − the weekly misses as a share of the forecast. Bias + means the forecast was too high. “Use” sets the variety's stems per plant per week so the forecast matches what was really cut; check that every harvest was recorded first.</p></div>
+{% endif %}
+{% endblock %}

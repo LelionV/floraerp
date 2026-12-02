@@ -1,0 +1,5 @@
+django>=5.0
+djangorestframework>=3.15
+openpyxl>=3.1
+segno>=1.6
+gunicorn>=22.0

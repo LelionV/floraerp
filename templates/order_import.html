@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block title %}Import orders{% endblock %}{% block content %}
+<div class="top"><div><h1>Import orders from Excel</h1><small>One row per order line. Delivery as Week and Day (Day 1 = Monday … Day 7 = Sunday), or a delivery date.</small></div>
+<div class="row"><a class="btn ghost" href="{% url 'order_import_template' %}">Download the template</a><a class="btn ghost" href="{% url 'deliveries' %}">Deliveries</a></div></div>
+{% if done %}<div class="card" style="margin-bottom:16px"><h3 style="margin-top:0">Just imported</h3><table><thead><tr><th>Order</th><th>Customer</th><th>Delivery</th><th>Boxes</th><th>Status</th></tr></thead>
+{% for o in done %}<tr><td><a href="{% url 'order' o.pk %}"><b>{{ o.code }}</b></a></td><td>{{ o.customer }}</td><td>{{ o.delivery_label }}</td><td>{{ o.boxes_ordered }}</td><td>{{ o.get_status_display }}</td></tr>{% endfor %}</table></div>{% endif %}
+<form method="post" enctype="multipart/form-data" class="card" style="margin-bottom:16px">{% csrf_token %}<input type="hidden" name="action" value="upload">
+<div class="row" style="align-items:end;flex-wrap:wrap;gap:12px"><div class="field" style="margin:0;flex:1;min-width:260px"><label>Excel file (.xlsx)</label><input type="file" name="file" accept=".xlsx,.xlsm" required></div>
+<button class="btn">Check the file</button></div>
+<small style="color:var(--mute);display:block;margin-top:8px">Columns: Customer, Customer PO, Week, Day, Year (optional), Delivery date (optional), Destination, Variety, Grade, Boxes, Stem cm, Price per stem, Bunches per box, Status, Delivery instructions. Nothing is saved until you confirm below.</small></form>
+{% if orders %}<div class="card" style="margin-bottom:16px"><div class="top" style="margin:0 0 10px"><div><h3 style="margin:0">{{ file }}</h3>
+<small>{{ good }} order(s) ready ({{ boxes }} boxes){% if bad %} · <b style="color:#9b1c1c">{{ bad }} with errors (skipped)</b>{% endif %}{% if dups %} · {{ dups }} with a PO already in the system{% endif %}</small></div></div>
+{% for o in orders %}<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;{% if o.errors %}border-color:#c0392b{% endif %}">
+<div class="row" style="justify-content:space-between;flex-wrap:wrap"><div><b>{{ o.customer_name }}</b> · {{ o.delivery_label }}{% if o.po %} · PO {{ o.po }}{% endif %}{% if o.destination %} · {{ o.destination }}{% endif %}
+{% if o.status == "DRAFT" %} <span class="pill">Draft</span>{% endif %}</div>
+<div>{% if o.errors %}<span class="pill bad">Will be skipped</span>{% elif o.duplicate %}<span class="pill">PO already exists</span>{% else %}<span class="pill ok">Ready</span>{% endif %} <small>rows {{ o.rows|join:", " }}</small></div></div>
+{% if o.errors %}<ul style="margin:6px 0;color:#9b1c1c">{% for e in o.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+{% if o.lines %}<table style="margin-top:6px"><thead><tr><th>Variety</th><th>Grade</th><th class="r">Stem cm</th><th class="r">Boxes</th><th class="r">Bunches/box</th><th class="r">Stems</th><th class="r">Price/stem</th></tr></thead>
+{% for l in o.lines %}<tr><td>{{ l.vname }}</td><td>{{ l.gname }}</td><td class="r">{{ l.stem_length_cm }}</td><td class="r">{{ l.boxes }}</td><td class="r">{{ l.bunches_per_box }}</td><td class="r">{{ l.stems|num }}</td><td class="r">{{ l.price_per_stem }}</td></tr>{% endfor %}</table>{% endif %}</div>{% endfor %}
+<form method="post" class="row" style="flex-wrap:wrap;gap:14px;align-items:center;margin-top:12px">{% csrf_token %}<input type="hidden" name="action" value="confirm">
+<label><input type="checkbox" name="allocate" checked> Allocate cold-store boxes to the new orders</label>
+{% if dups %}<label><input type="checkbox" name="duplicates"> Also import orders whose PO already exists</label>{% endif %}
+<button class="btn" {% if not good and not dups %}disabled{% endif %}>Import {{ good }} order(s)</button></form>
+<form method="post" style="margin-top:8px">{% csrf_token %}<input type="hidden" name="action" value="clear"><button class="btn ghost sm">Discard this file</button></form></div>{% endif %}
+{% endblock %}

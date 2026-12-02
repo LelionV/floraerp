@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Customer prices{% endblock %}{% block content %}
+<div class="top"><div><h1>Customer prices</h1><small>The price lists a customer gets on a delivery day, most specific first.</small></div><a class="btn ghost" href="{% url 'price_lists' %}">Price lists</a></div>
+<form class="card row" style="flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:16px"><div class="field" style="margin:0;min-width:260px"><label>Customer</label><select name="customer"><option value="">Choose a customer</option>{% for x in customers %}<option value="{{ x.pk }}" {% if c and c.pk == x.pk %}selected{% endif %}>{{ x.name }} · {{ x.currency }}</option>{% endfor %}</select></div>
+<div class="field" style="margin:0"><label>Delivery week and day</label><input type="date" name="date" value="{{ on|date:'Y-m-d' }}"></div><button class="btn">Show</button></form>
+{% if c %}{% for l in lists %}<div class="card" style="margin-bottom:12px"><h3 style="margin-top:0">{{ forloop.counter }}. {{ l.name }} <small style="font-weight:400">· {{ l.applies_to }} · {{ l.currency }}</small></h3>
+<table><thead><tr><th>Variety</th><th>Grade</th><th>Stem cm</th><th class="r">Price / stem</th></tr></thead>{% for i in l.items.all %}<tr><td>{{ i.variety }}</td><td>{{ i.grade|default:"Any" }}</td><td>{{ i.stem_length_cm|default:"Any" }}</td><td class="r">{{ i.price_per_stem }}</td></tr>{% endfor %}</table></div>
+{% empty %}<div class="card">No price list applies to {{ c }} ({{ c.currency }}) on {{ on|wkday }}. Order lines keep the price typed in, or the customer's last price.</div>{% endfor %}{% endif %}
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% block title %}{{ title }}{% endblock %}{% block content %}
+<div class="top"><h1>{{ title }}</h1><div class="row">
+<form class="row noprint"><input class="search" name="q" value="{{ q }}" placeholder="Search {{ title|lower }}"></form>
+<a class="btn ghost noprint" href="{% url 'export' label %}?q={{ q|urlencode }}">Export Excel</a>
+{% if label != 'audit.auditlog' and label != 'packhouse.boxevent' %}<a class="btn ghost noprint" href="{% url 'history_list' label %}">History</a>{% endif %}
+{% if label == 'sales.order' and can_add %}<a class="btn ghost" href="{% url 'order_import' %}">Import Excel</a>{% endif %}
+{% if label == 'coldstore.storagelocation' %}<a class="btn ghost noprint" href="{% url 'qr_sheet' 'locations' %}">Print QR tags</a>{% endif %}
+{% if label == 'production.planting' %}<a class="btn ghost noprint" href="{% url 'qr_sheet' 'plantings' %}">Print QR tags</a>{% endif %}
+{% if label == 'production.harvest' %}<a class="btn ghost noprint" href="{% url 'qr_sheet' 'batches' %}">Batch QR tags</a>{% endif %}
+{% if label == 'production.harvest' and can_add %}<a class="btn" href="{% url 'harvest_pack' %}">Harvest &amp; pack</a>{% endif %}
+{% if can_add %}{% if label == 'sales.order' %}<a class="btn" href="{% url 'order_new' %}">New order</a>{% else %}<a class="btn" href="{% url 'new' label %}">Add {{ title }}</a>{% endif %}{% endif %}</div></div>
+{% if help %}<div class="help">{{ help }}</div>{% endif %}
+<div class="card"><table><thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}<th></th></tr></thead><tbody>
+{% for r in rows %}<tr>{% for c in r.cells %}<td {% if c|stringformat:"s"|length > 60 %}class="changes"{% endif %}>{{ c|cell|default_if_none:"" }}</td>{% endfor %}
+<td><div class="row">
+{% if label == 'sales.order' %}<a class="btn ghost sm" href="{% url 'order' r.obj.pk %}">Open</a><a class="btn ghost sm" href="{% url 'order_confirmation' r.obj.pk %}">Print</a>{% endif %}
+{% if label == 'packhouse.box' %}<a class="btn ghost sm" href="{% url 'labels_print' %}?boxes={{ r.obj.pk }}">Label</a>{% endif %}
+{% if label == 'production.harvest' and perms.packhouse.add_receiving %}<a class="btn ghost sm" href="{% url 'harvest_pack_existing' r.obj.pk %}">Pack</a>{% endif %}
+{% if label == 'exports.shipment' %}<a class="btn ghost sm" href="{% url 'labels_print' %}?shipment={{ r.obj.pk }}">Labels</a>{% endif %}
+{% if label == 'exports.shipment' %}<a class="btn ghost sm" href="{% url 'packing_list' r.obj.pk %}">Packing list</a><a class="btn ghost sm" href="{% url 'packing_export' r.obj.pk %}">Excel</a>{% endif %}
+{% if label != 'audit.auditlog' and label != 'packhouse.boxevent' %}<a class="btn ghost sm" href="{% url 'history_record' label r.obj.pk %}" title="Who changed this, when and why">History</a>{% endif %}
+{% if can_change %}<a class="btn ghost sm" href="{% if label == 'sales.order' %}{% url 'order_edit' r.obj.pk %}{% else %}{% url 'edit' label r.obj.pk %}{% endif %}">Edit</a>{% endif %}
+{% if can_delete %}<a class="btn ghost sm" href="{% url 'delete' label r.obj.pk %}">Delete</a>{% endif %}
+{% if r.next and can_change %}<form method="post" action="{% url 'box_move' r.obj.pk %}" class="row">{% csrf_token %}
+{% if r.next == 'COLD_ROOM' %}<select name="location" style="width:auto"><option value="">Choose location</option>{% for l in locations %}<option value="{{ l.pk }}">{{ l }}</option>{% endfor %}</select>{% endif %}
+<button class="btn sm">Move to {{ r.next|cut:"_"|title }}</button></form>{% endif %}</div></td></tr>
+{% empty %}<tr><td colspan="9">{% if q %}Nothing matches "{{ q }}".{% else %}Nothing here yet.{% if can_add %} Add the first one.{% endif %}{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% endblock %}

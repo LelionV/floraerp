@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% block title %}{{ o.code }}{% endblock %}{% block content %}
+<div class="top"><div><h1>{{ o.code }} <span class="pill">{{ o.get_status_display }}</span></h1><small>{{ o.customer }} · customer PO {{ o.customer_po|default:"—" }}</small></div>
+<div class="row noprint" style="flex-wrap:wrap"><a class="btn ghost" href="{% url 'order_confirmation' o.pk %}">Print confirmation</a>{% if perms.packhouse.view_box %}<a class="btn ghost" href="{% url 'order_allocation' o.pk %}">Print allocations</a>{% endif %}<a class="btn ghost" href="{% url 'order_confirmation_xlsx' o.pk %}">Excel</a>{% if perms.sales.add_order %}<a class="btn ghost" href="{% url 'order_new' %}?copy={{ o.pk }}">Copy order</a>{% endif %}{% if can_change and o.lines.exists %}<form method="post" action="{% url 'order_allocate' o.pk %}">{% csrf_token %}<input type="hidden" name="then" value="labels"><button class="btn">Allocate &amp; print labels</button></form>
+<form method="post" action="{% url 'order_allocate' o.pk %}">{% csrf_token %}<button class="btn ghost">Allocate only</button></form>{% endif %}
+{% if o.boxes_allocated and perms.packhouse.view_box %}<a class="btn ghost" href="{% url 'labels_print' %}?order={{ o.pk }}">Labels</a>{% endif %}
+{% if perms.sales.change_order and perms.sales.add_orderline %}<a class="btn ghost" href="{% url 'order_edit' o.pk %}">Edit order &amp; lines</a>{% endif %}
+{% if perms.sales.add_standingorder and not o.standing_order_id %}<a class="btn ghost" href="{% url 'standing_order_new' %}?from_order={{ o.pk }}">Make it a standing order</a>{% endif %}
+<a class="btn ghost" href="{% url 'history_record' 'sales.order' o.pk %}">History</a></div></div>
+{% if o.standing_order_id %}<div class="help">Created from standing order <a href="{% url 'standing_order_edit' o.standing_order_id %}"><b>{{ o.standing_order.code }}</b></a>. Changes here apply to this week only.</div>{% endif %}
+<div class="grid2">
+<div class="card"><h3 style="margin-top:0">Customer</h3><dl class="kv"><dt>Name</dt><dd>{{ o.customer.name }} ({{ o.customer.code }})</dd><dt>Contact</dt><dd>{{ o.customer.contact_person|default:"—" }} · {{ o.customer.phone }}</dd>
+<dt>Email</dt><dd>{{ o.customer.email|default:"—" }}</dd><dt>Payment terms</dt><dd>{{ o.customer.payment_terms_days }} days · credit limit {{ o.customer.credit_limit }} {{ o.customer.currency }}</dd>
+<dt>Packing notes</dt><dd>{{ o.customer.packing_notes|default:"—" }}</dd></dl></div>
+<div class="card"><h3 style="margin-top:0">Delivery</h3><dl class="kv"><dt>Delivery</dt><dd><b>{{ o.delivery_label|default:"—" }}</b></dd>
+<dt>Destination</dt><dd>{{ o.destination|default:"—" }} · {{ o.incoterm }}</dd><dt>Instructions</dt><dd>{{ o.delivery_instructions|default:"—" }}</dd>
+<dt>Order value</dt><dd><b>{{ o.total_value|floatformat:2 }} {{ o.currency }}</b></dd></dl></div></div>
+<div class="card" style="margin-bottom:18px"><div class="top" style="margin:0 0 8px"><h3 style="margin:0">Order lines</h3>
+{% if can_edit_lines and perms.sales.change_order %}<a class="btn ghost sm noprint" href="{% url 'order_edit' o.pk %}">Add or change lines</a>{% endif %}</div>
+<table><thead><tr><th>Variety</th><th>Grade</th><th>Stem cm</th><th>Boxes</th><th>Stems</th><th>Price/stem</th><th>Value</th><th>Allocated</th><th></th></tr></thead>
+{% for l in lines %}<tr><td>{{ l.variety }}</td><td>{{ l.grade }}</td><td>{{ l.stem_length_cm }}</td><td>{{ l.boxes_ordered }}</td><td>{{ l.stems }}</td><td>{{ l.price_per_stem }}</td><td>{{ l.value|floatformat:2 }}</td>
+<td><div class="prog"><i style="width:{{ l.pct }}%"></i></div><small>{{ l.allocated }} / {{ l.boxes_ordered }}</small></td>
+<td></td></tr>
+{% empty %}<tr><td colspan="9">No lines yet. Add the varieties, grades and quantities the customer asked for.</td></tr>{% endfor %}</table></div>
+<div class="card"><h3 style="margin-top:0">Allocated boxes</h3><table><thead><tr><th>Box</th><th>Status</th><th>Location</th><th>Stems</th><th>Label</th></tr></thead>
+{% for b in boxes %}<tr><td><a href="{% url 'trace' %}?code={{ b.code }}">{{ b.code }}</a></td><td>{{ b.get_status_display }}</td><td>{{ b.location|default:"—" }}</td><td>{{ b.stems }}</td><td>{{ b.label_status }}</td></tr>
+{% empty %}<tr><td colspan="5">No boxes allocated yet. Boxes are allocated automatically as they enter the cold store, or use the button above.</td></tr>{% endfor %}</table></div>{% endblock %}

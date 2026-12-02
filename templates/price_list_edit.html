@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}{% if pl %}Edit {{ pl.name }}{% else %}New price list{% endif %}{% endblock %}{% block content %}
+<div class="top"><h1>{% if pl %}Edit “{{ pl.name }}”{% else %}New price list{% endif %}</h1><a class="btn ghost" href="{% url 'price_lists' %}">Back to price lists</a></div>
+<form method="post">{% csrf_token %}
+<div class="card sec" style="margin-bottom:16px"><h3>Who and when</h3><div class="form-grid">{% for f in form %}{% include "_field.html" %}{% endfor %}</div>
+<small style="color:var(--mute)">Weeks: the list applies from the Monday (Day 1) of the first week to the Sunday (Day 7) of the last. Leave them empty for no limit.</small></div>
+<div class="card sec" style="margin-bottom:16px"><h3>Prices per stem</h3>
+<table><thead><tr><th>Variety</th><th>Grade</th><th style="width:120px">Stem cm</th><th style="width:150px">Price / stem</th><th></th></tr></thead><tbody id="items" data-lines>
+{% for i in items %}<tr><td><select name="variety"><option value="">Choose a variety</option>{% for v in varieties %}<option value="{{ v.id }}" {% if i.variety == v.id|stringformat:"s" %}selected{% endif %}>{{ v.name }}</option>{% endfor %}</select></td>
+<td><select name="grade"><option value="">Any grade</option>{% for g in grades %}<option value="{{ g.id }}" {% if i.grade == g.id|stringformat:"s" %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></td>
+<td><input type="number" name="stem" min="1" value="{{ i.stem }}" placeholder="Any"></td><td><input type="number" name="price" step="0.001" min="0" value="{{ i.price }}"></td>
+<td><button type="button" class="btn ghost sm rm">Remove</button></td></tr>{% endfor %}</tbody></table>
+<button type="button" class="btn ghost sm" data-add="items" style="margin-top:8px">+ Add price</button></div>
+{% if pl %}<div class="card sec" style="margin-bottom:16px"><div class="field" style="margin:0"><label>Reason for this change</label><input name="reason" placeholder="e.g. New season prices"></div></div>{% endif %}
+<div class="actions"><button class="btn">Save price list</button><a class="btn ghost" href="{% url 'price_lists' %}">Cancel</a></div></form>
+{% include "_linetable.html" %}{% endblock %}

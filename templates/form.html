@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block content %}
+<div class="top"><h1>{{ title }}</h1></div>
+{% if help %}<div class="help">{{ help }}</div>{% endif %}
+<form method="post" style="max-width:880px">{% csrf_token %}
+{% if form.non_field_errors %}<div class="msg">{% for e in form.non_field_errors %}{{ e }} {% endfor %}</div>{% endif %}
+{% if sections %}{% for t, fields in sections %}<div class="card sec">{% if t %}<h3>{{ t }}</h3>{% endif %}<div class="form-grid">{% for f in fields %}{% include "_field.html" %}{% endfor %}</div></div>{% endfor %}
+{% else %}<div class="card sec"><div class="form-grid">{% for f in form %}{% include "_field.html" %}{% endfor %}</div></div>{% endif %}
+{% if plant_params %}<div class="card sec" style="border-color:var(--accent)"><h3>What this planting will give</h3><div id="pvt" style="color:var(--mute)">Choose the variety, the planting date and the plants you need.</div></div>
+{{ plant_params|json_script:"pp" }}
+<script>(function(){const $=id=>document.getElementById(id);window.PLANT_PARAMS=JSON.parse($('pp').textContent);
+function wk(d){const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())),day=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-day);return Math.ceil(((t-new Date(Date.UTC(t.getUTCFullYear(),0,1)))/864e5+1)/7)}
+const fmt=d=>d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+function calc(){const v=window.PLANT_PARAMS[$('id_variety').value],pd=$('id_planted_on').value,req=+$('id_plants_required').value||0,ov=$('id_expected_first_harvest')&&$('id_expected_first_harvest').value,out=$('pvt');
+ if(!v||!pd){out.textContent='Choose the variety and the planting date to see the forecast.';return}
+ const first=new Date((ov||pd)+'T00:00:00');if(!ov)first.setDate(first.getDate()+v.days);
+ const peak=Math.round(req*v.per),rej=Math.round(peak*v.reject/100);
+ out.innerHTML=(req?`<b>Plant ${req.toLocaleString()} plants</b> (no buffer is added).<br>`:'Enter the number of plants.<br>')
+  +`First harvest around <b>week ${wk(first)} · day ${(first.getDay()+6)%7+1}</b> (${first.toLocaleDateString('en-GB',{weekday:'long'})})`+(req?`, then at full production about <b>${peak.toLocaleString()} stems a week</b> cut, of which ~${rej.toLocaleString()} rejected (${v.reject}%) and <b>${(peak-rej).toLocaleString()} sellable</b>, split by the variety's grade mix, for ${v.weeks} weeks.`:'.')}
+const f=document.querySelector('form');f.addEventListener('input',calc);f.addEventListener('change',calc);calc();})();</script>{% endif %}
+{% if reason %}<div class="card sec" style="border-color:var(--accent)"><h3>Why are you changing this?</h3><p style="margin:0 0 10px;color:var(--mute)">Saved in the audit log with your name and the time.</p>{% with f=reason %}{% include "_field.html" %}{% endwith %}</div>{% endif %}
+<div class="actions"><button class="btn {% if danger %}danger{% endif %}">{{ button|default:"Save" }}</button>{% if adding %}<button class="btn ghost" name="another" value="1">Save &amp; add another</button>{% endif %}<a class="btn ghost" href="javascript:history.back()">Cancel</a></div></form>{% endblock %}

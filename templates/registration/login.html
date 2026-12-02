@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Sign in · Flora{% endblock %}
+{% block content %}<div class="login card"><div class="brand" style="color:var(--ink)">Flora<i>.</i></div>
+<form method="post">{% csrf_token %}
+{% for f in form %}<div class="field"><label>{{ f.label }}</label>{{ f }}</div>{% endfor %}
+{% if form.errors %}<p class="err">Wrong username or password. Try again.</p>{% endif %}
+<button class="btn">Sign in</button></form></div>{% endblock %}

@@ -1,0 +1,7 @@
+<div class="period">
+<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">{% for k, n in presets %}<button type="submit" class="chip{% if period.preset == k %} star{% endif %}" name="p" value="{{ k }}">{{ n }}</button>{% endfor %}</div>
+<div class="row" style="flex-wrap:wrap;gap:8px;align-items:end">
+<div class="field" style="margin:0"><label>From week</label><div class="row" style="gap:4px"><input type="number" name="fw" min="1" max="53" value="{{ pf.fw }}" style="width:80px"><select name="fy" data-plain="1" style="width:auto">{% for y in years %}<option {% if y == pf.fy %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></div></div>
+<div class="field" style="margin:0"><label>To week</label><div class="row" style="gap:4px"><input type="number" name="tw" min="1" max="53" value="{{ pf.tw }}" style="width:80px"><select name="ty" data-plain="1" style="width:auto">{% for y in years %}<option {% if y == pf.ty %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></div></div>
+<small style="color:var(--mute);padding-bottom:10px">{{ period.label }} · Day 1 (Monday) to Day 7 (Sunday)</small>
+</div></div>

@@ -1,0 +1,6 @@
+{% extends "print_base.html" %}{% block title %}{{ title }}{% endblock %}
+{% block actions %}{% if kind == 'batches' %}<form style="display:flex;gap:6px"><input type="date" name="day" style="padding:7px;border:1px solid #cdd6cf;border-radius:9px"><button>Show day</button></form>{% endif %}{% endblock %}
+{% block doc %}<h1>{{ title }}</h1>{{ tags|length }} tag{{ tags|length|pluralize }} · scan with the FloraERP phone app{% endblock %}
+{% block body %}<style>.tags{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm}.tag{border:1.5px dashed #9fb0a5;border-radius:4mm;padding:4mm;text-align:center;break-inside:avoid}
+.tag svg{width:34mm;height:34mm}.tag b{display:block;font:700 15px system-ui;margin-top:2mm;word-break:break-all}.tag small{color:#66766d}</style>
+<div class="tags">{% for t in tags %}<div class="tag">{{ t.qr|safe }}<b>{{ t.code }}</b><small>{{ t.sub }}</small></div>{% empty %}<p>Nothing to print.</p>{% endfor %}</div>{% endblock %}

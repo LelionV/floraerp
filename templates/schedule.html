@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Availability by week{% endblock %}{% block content %}
+<div class="top"><div><h1>Availability by week</h1><small>Open = sellable forecast (stems to cut less expected rejects) minus booked. Per-grade figures are on Forecast. Past weeks show what was actually harvested.</small></div>
+<div class="row noprint"><a class="btn ghost" href="{% url 'schedule_export' %}?{{ request.GET.urlencode }}">Export Excel</a>{% if perms.sales.add_order %}<a class="btn" href="{% url 'order_new' %}">New order</a>{% endif %}</div></div>
+{% include "_window.html" %}
+<div class="card"><table><thead><tr><th>Variety</th>{% for w in weeks %}<th {% if w == this_week %}style="background:var(--accent-soft)"{% endif %}>{{ w|weekno }}</th>{% endfor %}</tr></thead>
+{% for r in rows %}<tr><td><b>{{ r.name }}</b></td>{% for w, c in r.cells %}<td>{% if w < this_week %}<b>{{ c.actual }}</b> harvested<br><small>{{ c.forecast }} forecast · {{ c.booked }} booked</small>
+{% elif c.forecast or c.booked %}<span class="pill {% if c.open > 0 %}ok{% else %}bad{% endif %}">{{ c.open }} open</span><br><small>{{ c.forecast }} forecast<br>{{ c.booked }} booked</small>{% else %}—{% endif %}</td>{% endfor %}</tr>
+{% empty %}<tr><td colspan="30">Nothing in these weeks. Add plantings (the forecast follows) or widen the window above.</td></tr>{% endfor %}
+{% if rows %}<tfoot><tr><td>Total</td>{% for w, t in totals %}<td>{% if w < this_week %}{{ t.actual }} harvested{% else %}{{ t.open }} open{% endif %}</td>{% endfor %}</tr></tfoot>{% endif %}</table></div>{% endblock %}

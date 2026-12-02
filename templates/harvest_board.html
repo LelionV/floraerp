@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% block title %}Harvest{% endblock %}{% block content %}
+<style>.strip{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-bottom:16px}.strip a{display:block;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card)}
+.strip a.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.strip b{display:block;font:600 15px Georgia,serif}.strip small{display:block;color:var(--mute);font-size:12px}
+@media(max-width:800px){.strip{grid-template-columns:repeat(4,1fr)}}</style>
+<div class="top"><div><h1>Harvest · {{ label }}</h1><small>Each planting is cut in batches every N days (set on the variety or the planting). Day 1 = Monday … Day 7 = Sunday.</small></div>
+<div class="row noprint" style="flex-wrap:wrap"><a class="btn ghost" href="?day={{ prev|date:'Y-m-d' }}">← Previous day</a><a class="btn ghost" href="?day={{ today|date:'Y-m-d' }}">Today</a><a class="btn ghost" href="?day={{ next|date:'Y-m-d' }}">Next day →</a>
+<form class="row" style="gap:4px"><input name="wk" type="number" min="1" max="53" placeholder="Week" style="width:80px"><select name="d" data-plain="1" style="width:auto">{% for s in strip %}<option value="{{ s.n }}">Day {{ s.n }}</option>{% endfor %}</select><button class="btn ghost sm">Go</button></form>
+{% if can_add and not is_future %}<a class="btn" href="{% url 'harvest_pack' %}?date={{ day|date:'Y-m-d' }}">Harvest &amp; pack a batch</a>{% endif %}</div></div>
+
+<div class="row noprint" style="justify-content:space-between;margin-bottom:6px"><a href="?day={{ prev_week|date:'Y-m-d' }}"><small>← {{ prev_week|weekno }}</small></a><small><b>{{ week|weekno:True }}</b></small><a href="?day={{ next_week|date:'Y-m-d' }}"><small>{{ next_week|weekno }} →</small></a></div>
+<div class="strip">{% for s in strip %}<a href="?day={{ s.d|date:'Y-m-d' }}" class="{% if s.on %}on{% endif %}"><b>Day {{ s.n }}{% if s.today %} <span class="pill">Today</span>{% endif %}</b><small>{{ s.name }}</small>
+{% if s.due is not None %}<small>{{ s.due }} planting{{ s.due|pluralize }} due</small><small>~{{ s.expected|num }} stems</small>{% else %}<small>{{ s.batches }} batch{{ s.batches|pluralize:"es" }}</small><small>{{ s.stems|num }} stems</small>{% endif %}</a>{% endfor %}</div>
+
+<div class="nums">
+<div class="card num"><b>{{ counts.overdue }}</b><span>overdue {% if counts.overdue %}<span class="pill bad">cut first</span>{% endif %}</span></div>
+<div class="card num"><b>{{ counts.due }}</b><span>due {% if is_future %}on this day{% else %}today{% endif %}</span></div>
+<div class="card num"><b>{{ counts.done }}</b><span>cut on this day</span></div>
+<div class="card num"><b>{{ cut|num }}</b><span>stems cut · ~{{ expected|num }} still expected</span></div></div>
+
+<div class="card" style="margin-bottom:18px"><table><thead><tr><th>Planting</th><th>Every</th><th>Last batch</th><th>Status</th><th class="r">Expected</th><th>Batches on this day</th><th></th></tr></thead>
+{% for r in rows %}<tr><td><b>{{ r.p.code }}</b><br><small>{{ r.p.variety }} · {{ r.p.block }}</small></td><td>{{ r.interval }} day{{ r.interval|pluralize }}</td>
+<td>{% if r.last %}{{ r.last|wkday_short }}{% else %}<small>first cut</small>{% endif %}</td>
+<td>{% if r.status == "overdue" %}<span class="pill bad">Overdue {{ r.late }} day{{ r.late|pluralize }}</span>{% elif r.status == "due" %}<span class="pill">Due</span>{% elif r.status == "done" %}<span class="pill ok">Cut</span>{% else %}<small>Next {{ r.due_on|wkday_short }}</small>{% endif %}</td>
+<td class="r">{% if r.status != "not_due" %}{{ r.expected|num }}{% else %}—{% endif %}</td>
+<td>{% for b in r.batches %}<span class="pill ok" title="{{ b.stems }} stems">{{ b.batch_code }} · {{ b.stems|num }}</span> {% empty %}<small>—</small>{% endfor %}</td>
+<td>{% if can_add and not is_future %}<a class="btn ghost sm" href="{% url 'harvest_pack' %}?planting={{ r.p.pk }}&date={{ day|date:'Y-m-d' }}">{% if r.batches %}Another batch{% else %}Harvest batch{% endif %}</a>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="7">No planting is in harvest on this day. Plantings start once they reach their first harvest day.</td></tr>{% endfor %}</table></div>
+
+{% if recent %}<div class="card"><h3 style="margin-top:0">Recent batches and their packing</h3><table><thead><tr><th>Batch</th><th>Harvested</th><th>Planting</th><th class="r">Stems</th><th class="r">At packhouse</th><th class="r">Boxes</th><th>Status</th><th></th></tr></thead>
+{% for x in recent %}<tr><td><b>{{ x.h.batch_code }}</b></td><td>{{ x.h.harvested_on|wkday_short }}</td><td>{{ x.h.planting.code }}<br><small>{{ x.h.planting.variety }} · {{ x.h.planting.block }}</small></td><td class="r">{{ x.h.stems|num }}</td><td class="r">{{ x.received|num }}</td><td class="r">{{ x.boxes }}</td>
+<td>{% if not x.left %}<span class="pill ok">Packed</span>{% elif x.received %}<span class="pill">{{ x.left|num }} stems to pack</span>{% else %}<span class="pill bad">Waiting for packhouse</span>{% endif %}</td>
+<td>{% if x.left and can_pack %}<a class="btn ghost sm" href="{% url 'harvest_pack_existing' x.h.pk %}">Pack</a>{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}
+{% endblock %}

@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Box labels</title>
+<style>
+@page { {% if a4 %}size:A4;margin:10mm{% else %}size:{{ w }}mm {{ h }}mm;margin:0{% endif %} }
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#000;background:#e9ede9}
+.bar{padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border-bottom:1px solid #cdd6cf;font-size:13px}
+.bar a,.bar button{padding:8px 14px;border-radius:9px;border:1px solid #cdd6cf;background:#fff;color:#16241c;font:600 13px system-ui;cursor:pointer;text-decoration:none}.bar .p{background:#c23a6b;border-color:#c23a6b;color:#fff}
+.sheet{display:flex;flex-wrap:wrap;gap:6mm;padding:8mm}
+.label{width:{{ w }}mm;height:{{ h }}mm;background:#fff;border:1px solid #999;padding:3mm;display:flex;flex-direction:column;overflow:hidden;break-inside:avoid;page-break-inside:avoid}
+.r1{display:flex;justify-content:space-between;align-items:flex-start;gap:3mm}.co{font-size:2.6mm;letter-spacing:.3mm;text-transform:uppercase;color:#333}
+.code{font:700 5.6mm/1.1 ui-monospace,Consolas,monospace;margin-top:.6mm}.qr{width:19mm;height:19mm;flex:none}.qr svg{width:100%;height:100%}
+.var{font-weight:700;font-size:4.6mm;margin-top:1.5mm;line-height:1.1}.var span{font-weight:400;font-size:3.2mm}
+.cells{display:grid;grid-template-columns:repeat(3,1fr);gap:1.5mm;margin-top:1.6mm}.cells div{border:.3mm solid #000;border-radius:1mm;padding:.8mm 1.4mm}
+.cells small{display:block;font-size:2.3mm;text-transform:uppercase;color:#333}.cells b{font-size:5mm;line-height:1.1}
+.cust{margin-top:auto;border-top:.4mm solid #000;padding-top:1.4mm}.cust small{font-size:2.3mm;text-transform:uppercase;color:#333;display:block}
+.cust b{font-size:5mm;line-height:1.1;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cust span{font-size:3mm}
+.stock{background:#000;color:#fff;padding:1mm 2mm;display:inline-block;font-size:3.6mm;font-weight:700}
+@media print{body{background:#fff}.bar{display:none}
+{% if a4 %}.sheet{padding:0;gap:0}.label{border:.2mm dashed #888}
+{% else %}.sheet{display:block;padding:0}.label{border:0;break-after:page;page-break-after:always}.label:last-child{break-after:auto;page-break-after:auto}{% endif %}}
+</style></head><body>
+<div class="bar"><a href="{% url 'labels' %}">← Labels</a><button class="p" onclick="print()">Print {{ labels|length }} label{{ labels|length|pluralize }}</button>
+<a href="?{{ q_base }}">Label printer ({{ w }}×{{ h }} mm, one per page)</a><a href="?{{ q_base }}&layout=a4">A4 sheet</a>
+{% if can_mark and labels %}<form method="post" action="{% url 'labels_mark' %}" style="margin:0">{% csrf_token %}<input type="hidden" name="ids" value="{{ ids }}"><button>Mark as printed</button></form>{% endif %}
+<span>In the print dialog choose paper size {{ w }}×{{ h }} mm, margins none, scale 100%.</span></div>
+<div class="sheet">{% for l in labels %}{% with b=l.b %}<div class="label">
+<div class="r1"><div><div class="co">{{ COMPANY.name }}</div><div class="code">{{ b.code }}</div></div><div class="qr">{{ l.qr|safe }}</div></div>
+<div class="var">{{ b.variety }} · {{ b.grading.grade }} <span>{{ b.bunches }} × {{ b.stems_per_bunch }}</span></div>
+<div class="cells"><div><small>Planting wk</small><b>{{ b.planting_week }}</b></div><div><small>Harvest wk</small><b>{{ b.harvest_week }}</b><small>{{ b.harvest_batch }}</small></div><div><small>Stems</small><b>{{ b.stems }}</b></div></div>
+<div class="cust">{% if b.order_id %}<small>Customer</small><b>{{ b.order.customer.name }}</b><span>{{ b.order.code }}{% if b.order.destination %} · {{ b.order.destination }}{% endif %}{% if b.order.requested_delivery %} · deliver {{ b.order.requested_delivery|wkday_short }}{% endif %}</span>
+{% else %}<span class="stock">STOCK · NOT ALLOCATED</span>{% endif %}</div></div>{% endwith %}
+{% empty %}<p style="padding:20px">No labels to print here. Everything is already printed, or no boxes match.</p>{% endfor %}</div></body></html>

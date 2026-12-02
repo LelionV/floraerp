@@ -1,0 +1,52 @@
+{% extends "base.html" %}{% block title %}{% if saved %}Edit {{ saved.name }}{% else %}Report builder{% endif %}{% endblock %}{% block content %}
+<style>.rep tr.sub td{background:var(--bg);font-weight:600}.rep td,.rep th{padding:7px 10px;white-space:nowrap}.rep tfoot td{border-top:2px solid var(--line)}
+.chk{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:99px;padding:4px 12px;margin:0 6px 6px 0;font-size:14px;cursor:pointer}.chk input{margin:0}
+.steps h3{margin:0 0 10px;font:600 16px Georgia,serif}.steps .card{margin-bottom:14px}.frow{display:grid;grid-template-columns:1.3fr 1fr 1.6fr;gap:8px;margin-bottom:8px}</style>
+<div class="top"><div><h1>{% if saved %}Edit “{{ saved.name }}”{% else %}Build a report{% endif %}</h1>
+<small>Choose the data, what to group by and which numbers to add up. Weeks and days follow Day 1 = Monday … Day 7 = Sunday.</small></div>
+<div class="row noprint"><a class="btn ghost" href="{% url 'reports' %}">All reports</a>{% if out %}<a class="btn ghost" href="?{{ request.GET.urlencode }}{% if request.GET %}&{% endif %}export=xlsx{% if not request.GET %}&run=1{% endif %}">Export Excel</a>{% endif %}</div></div>
+
+<form id="bf" class="steps noprint">
+<input type="hidden" name="run" value="1">
+<div class="card"><h3>1 · Data</h3><select name="ds" id="ds">{% for k, n in datasets %}<option value="{{ k }}" {% if k == spec.ds %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+<small style="color:var(--mute)">Changing the data resets the choices below.</small></div>
+
+<div class="grid2" style="margin:0">
+<div class="card"><h3>2 · Group by</h3><small style="color:var(--mute);display:block;margin-bottom:8px">Up to three, in order. “Week and day” gives one row per delivery or harvest day.</small>
+{% for i in slots %}<div class="field" style="margin-bottom:8px"><select name="dim"><option value="">{% if forloop.first %}No grouping (one total){% else %}—{% endif %}</option>
+{% for k, n in dims %}<option value="{{ k }}" {% if spec.dims|get:i == k %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>{% endfor %}
+<div class="field" style="margin:4px 0 0"><label>Spread one grouping across columns</label><select name="pivot"><option value="">No, keep it as rows</option>
+{% for k, n in dims %}<option value="{{ k }}" {% if spec.pivot == k %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+<small>For example group by Customer and Variety, then spread Variety across columns for a customer × variety grid; or spread Day for Day 1 … Day 7 columns.</small></div></div>
+
+<div class="card"><h3>3 · Numbers</h3>{% for k, n in measures %}<label class="chk"><input type="checkbox" name="m" value="{{ k }}" {% if k in spec.ms %}checked{% endif %}> {{ n }}</label>{% endfor %}
+<div class="field" style="margin:10px 0 0"><label>Sort</label><select name="sort"><option value="" {% if not spec.sort %}selected{% endif %}>By the groupings</option><option value="desc" {% if spec.sort == "desc" %}selected{% endif %}>Largest first</option><option value="asc" {% if spec.sort == "asc" %}selected{% endif %}>Smallest first</option></select></div></div>
+</div>
+
+<div class="card"><h3>4 · Filters</h3>
+{% for f in filters %}<div class="frow"><select name="ff"><option value="">Any field</option>{% for k, n in fdims %}<option value="{{ k }}" {% if f.0 == k %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+<select name="fo" data-plain="1">{% for k, n in ops %}<option value="{{ k }}" {% if f.1 == k %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+<input name="fv" value="{{ f.2 }}" placeholder="Value, e.g. Explorer"></div>{% endfor %}
+<small style="color:var(--mute)">Status codes: CONFIRMED, DRAFT, ALLOCATED, SHIPPED (orders); BOXED, COLD_ROOM, ALLOCATED, SHIPPED, DISPATCHED (boxes).</small></div>
+
+<div class="card"><h3>5 · Period</h3>{% include "reports/_period.html" %}</div>
+<div class="row" style="margin-bottom:18px"><button class="btn">Run report</button></div>
+</form>
+
+{% if out %}{% include "reports/_table.html" %}{% elif request.GET.run %}<div class="card">Pick at least one grouping or number.</div>{% endif %}
+
+{% if can_save %}<form method="post" class="card noprint" style="margin-top:18px" id="sf">{% csrf_token %}<h3 style="margin-top:0">{% if saved %}Save changes{% else %}Save this report{% endif %}</h3>
+<div class="grid2" style="margin:0"><div class="field"><label>Name <span class="req">*</span></label><input name="name" value="{{ saved.name|default:'' }}" placeholder="e.g. Weekly bookings per customer"></div>
+<div class="field"><label>Description</label><input name="description" value="{{ saved.description|default:'' }}"></div></div>
+<div class="grid2" style="margin:0"><div class="field"><label>Period when opened</label><select name="save_period">{% for k, n in save_periods %}<option value="{{ k }}" {% if saved and saved.period == k or not saved and k == "next_4" %}selected{% endif %}>{{ n }}{% if k == "fixed" %} (the weeks chosen above){% endif %}</option>{% endfor %}</select></div>
+<div class="field"><label style="font-weight:400"><input type="checkbox" name="shared" {% if not saved or saved.shared %}checked{% endif %}> Everyone with access to this data can use it</label></div></div>
+<div id="carry"></div>
+<div class="row"><button class="btn">{% if saved %}Save changes{% else %}Save report{% endif %}</button></div></form>
+{% if saved %}<form method="post" action="{% url 'report_custom_delete' saved.pk %}" class="noprint" style="margin-top:10px" onsubmit="return confirm('Delete this report?')">{% csrf_token %}<button class="btn danger sm">Delete report</button></form>{% endif %}{% endif %}
+<script>
+document.getElementById('ds').addEventListener('change',e=>{location='?ds='+encodeURIComponent(e.target.value)});
+const sf=document.getElementById('sf');
+if(sf)sf.addEventListener('submit',()=>{const c=document.getElementById('carry');c.innerHTML='';
+  new FormData(document.getElementById('bf')).forEach((v,k)=>{if(k==='run')return;const i=document.createElement('input');i.type='hidden';i.name=k;i.value=v;c.appendChild(i)})});
+</script>
+{% endblock %}

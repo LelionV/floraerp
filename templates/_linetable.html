@@ -1,0 +1,10 @@
+<script>
+/* Line tables: a <tbody data-lines> whose first row is the template. "+ Add line" clones it; "Remove" drops a row (one always stays). */
+document.querySelectorAll('tbody[data-lines]').forEach(tb=>{
+  const tpl=tb.firstElementChild.cloneNode(true);
+  tpl.querySelectorAll('input').forEach(i=>i.value=i.dataset.default||'');tpl.querySelectorAll('select').forEach(s=>s.value='');
+  document.querySelectorAll(`[data-add="${tb.id}"]`).forEach(b=>b.addEventListener('click',()=>{const r=tpl.cloneNode(true);tb.appendChild(r);
+    r.querySelectorAll('select').forEach(s=>window.comboEnhance&&window.comboEnhance(s));const f=r.querySelector('input.ci,input');if(f)f.focus()}));
+  tb.addEventListener('click',e=>{if(e.target.classList.contains('rm')){if(tb.children.length>1)e.target.closest('tr').remove();else e.target.closest('tr').querySelectorAll('input,select').forEach(x=>{x.value='';x.dispatchEvent(new Event('combo:sync'))})}});
+});
+</script>

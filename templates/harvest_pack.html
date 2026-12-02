@@ -1,0 +1,52 @@
+{% extends "base.html" %}{% block title %}Harvest &amp; pack{% endblock %}{% block content %}
+<div class="top"><div><h1>{% if harvest %}Pack batch {{ harvest.batch_code }}{% else %}Harvest &amp; pack a batch{% endif %}</h1>
+<small>{% if harvest %}{{ harvest.planting.code }} · {{ harvest.planting.variety }} · {{ harvest.harvested_on|wkday }} · {{ harvest.stems|num }} stems cut, <b>{{ left|num }} still to pack</b>{% else %}Record the cut, then grade and box it here, or leave packing to the packhouse.{% endif %}</small></div>
+<a class="btn ghost" href="{% url 'harvest_board' %}">Back to Harvest</a></div>
+{% if plan %}<div class="help"><b>{{ plan.p.code }}</b> is cut every {{ plan.interval }} day{{ plan.interval|pluralize }}. {% if plan.last %}Last batch {{ plan.last|wkday }}. {% endif %}{% if plan.status == "overdue" %}<b>Overdue by {{ plan.late }} day{{ plan.late|pluralize }}.</b>{% elif plan.status == "not_due" %}Next due {{ plan.due_on|wkday }}.{% endif %} Expect about <b>{{ plan.expected|num }}</b> stems.{% if plan.batches %} Already cut on this day: {% for b in plan.batches %}{{ b.batch_code }} ({{ b.stems|num }}){% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}</div>{% endif %}
+<form method="post" id="hp">{% csrf_token %}
+{% if not harvest %}<div class="card sec" style="margin-bottom:16px"><h3>1 · Harvest</h3><div class="form-grid">
+<div class="field wide"><label>Planting <span class="req">*</span></label><select name="planting" id="planting" required data-rec="{{ rec }}"><option value="">Choose a planting</option>
+{% for pl in plantings %}<option value="{{ pl.pk }}" {% if form.planting == pl.pk|stringformat:"s" %}selected{% endif %}>{{ pl.code }} · {{ pl.variety }} · {{ pl.block }}</option>{% endfor %}</select><small>Starred: due a batch on this day (each planting is cut every N days).</small></div>
+<div class="field"><label>Harvest week and day <span class="req">*</span></label><input type="date" name="harvested_on" value="{{ form.harvested_on }}" max="{{ today|date:'Y-m-d' }}" required></div>
+<div class="field"><label>Stems cut <span class="req">*</span></label><input type="number" name="stems" id="stems" min="1" value="{{ form.stems }}" required></div>
+<div class="field wide"><label>Notes</label><input name="notes" value="{{ form.notes }}"></div></div>
+{% if can_pack %}<label style="font-weight:600"><input type="checkbox" name="pack" id="pack" {% if form.pack %}checked{% endif %}> Pack now (receive, grade and box at the packhouse)</label>
+<small style="display:block;color:var(--mute)">Untick to save only the harvest; the packhouse can receive and grade it later from the Packhouse menu or the Pack button on the Harvest page.</small>{% endif %}</div>{% endif %}
+
+{% if can_pack %}<div class="card sec" id="packsec" style="margin-bottom:16px"><h3>{% if harvest %}1{% else %}2{% endif %} · Grade and reject</h3>
+<table><thead><tr><th>Grade</th><th style="width:180px">Stems</th><th></th></tr></thead><tbody id="grows">
+{% for g, s in form.grades %}<tr><td><select name="grade"><option value="">Choose a grade</option>{% for gr in grades %}<option value="{{ gr.pk }}" {% if g == gr.pk|stringformat:"s" %}selected{% endif %}>{{ gr.name }}</option>{% endfor %}</select></td>
+<td><input type="number" name="grade_stems" min="0" value="{{ s }}" class="gs"></td><td><button type="button" class="btn ghost sm rm">Remove</button></td></tr>{% endfor %}</tbody></table>
+<button type="button" class="btn ghost sm" id="addg" style="margin-top:8px">+ Another grade</button>
+<div class="form-grid" style="margin-top:14px"><div class="field"><label>Stems rejected</label><input type="number" name="rejected" id="rej" min="0" value="{{ form.rejected }}"></div>
+<div class="field"><label>Reject reason</label><select name="reject_reason"><option value="">—</option>{% for r in reasons %}<option value="{{ r.pk }}" {% if form.reject_reason == r.pk|stringformat:"s" %}selected{% endif %}>{{ r.name }}</option>{% endfor %}</select></div></div>
+<div id="bal" class="msg" style="margin:0"></div>
+<h3 style="margin-top:18px">{% if harvest %}2{% else %}3{% endif %} · Boxes</h3><div class="form-grid">
+<div class="field"><label>Box type</label><select name="box_type" data-plain="1"><option value="QB" {% if form.box_type == "QB" %}selected{% endif %}>Quarter box</option><option value="HB" {% if form.box_type == "HB" %}selected{% endif %}>Half box</option><option value="FB" {% if form.box_type == "FB" %}selected{% endif %}>Full box</option></select></div>
+<div class="field"><label>Bunches per box</label><input type="number" name="bunches_per_box" id="bpb" min="1" value="{{ form.bunches_per_box }}"></div>
+<div class="field"><label>Stems per bunch</label><input type="number" name="stems_per_bunch" id="spb" min="1" value="{{ form.stems_per_bunch }}" placeholder="From the variety"></div>
+{% if locations %}<div class="field"><label>Put boxes straight into the cold store</label><select name="location"><option value="">No, leave them Boxed</option>{% for l in locations %}<option value="{{ l.pk }}" {% if form.location == l.pk|stringformat:"s" %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<small>Boxes entering the cold store are allocated to waiting orders automatically.</small></div>{% endif %}</div>
+<div id="boxinfo" style="color:var(--mute)"></div></div>{% endif %}
+{% if harvest %}<input type="hidden" name="pack" value="on">{% endif %}
+<div class="actions"><button class="btn">Save</button>{% if can_pack %}<button class="btn ghost" name="then" value="labels">Save &amp; print labels</button>{% endif %}{% if not harvest %}<button class="btn ghost" name="then" value="batch" title="Another batch of the same planting on the same day">Save &amp; next batch</button><button class="btn ghost" name="then" value="another">Save &amp; another planting</button>{% endif %}
+<a class="btn ghost" href="{% url 'harvest_board' %}">Cancel</a></div></form>
+{{ params|json_script:"params" }}
+<script>
+(function(){
+const $=s=>document.querySelector(s),P=JSON.parse($('#params').textContent),LEFT={{ left|default_if_none:"null" }},SPB0={{ harvest.planting.variety.stems_per_bunch|default:"null" }};
+const rows=$('#grows');if(!rows)return;
+const tpl=rows.firstElementChild.cloneNode(true);
+$('#addg').onclick=()=>{const r=tpl.cloneNode(true);r.querySelectorAll('input').forEach(i=>i.value='');r.querySelectorAll('select').forEach(s=>s.value='');rows.appendChild(r);r.querySelectorAll('select').forEach(s=>window.comboEnhance&&window.comboEnhance(s));calc()};
+rows.addEventListener('click',e=>{if(e.target.classList.contains('rm')&&rows.children.length>1){e.target.closest('tr').remove();calc()}});
+function spb(){return +$('#spb').value||(($('#planting')&&P[$('#planting').value])||{}).spb||SPB0||10}
+function calc(){const tot=LEFT!=null?LEFT:(+($('#stems')||{}).value||0),g=[...document.querySelectorAll('.gs')].reduce((a,i)=>a+(+i.value||0),0),r=+$('#rej').value||0,rest=tot-g-r;
+  const b=$('#bal');b.className='msg'+(rest<0?'':' success');
+  b.textContent=tot?(rest<0?`Graded + rejected is ${(-rest).toLocaleString()} stems more than ${LEFT!=null?'is left to pack':'were cut'}.`:`${g.toLocaleString()} graded + ${r.toLocaleString()} rejected of ${tot.toLocaleString()} stems`+(rest?` · ${rest.toLocaleString()} not yet graded (they stay with the packhouse)`:' · all accounted for')):'Enter the stems cut first.';
+  const s=spb(),bp=+$('#bpb').value||10;let boxes=0,loose=0;document.querySelectorAll('.gs').forEach(i=>{const n=+i.value||0,bun=Math.floor(n/s);loose+=n%s;boxes+=Math.ceil(bun/bp)});
+  $('#boxinfo').textContent=g?`About ${boxes} box(es) of ${bp} bunches × ${s} stems`+(loose?`; ${loose} loose stem(s) left unboxed`:'')+'.':'';}
+document.getElementById('hp').addEventListener('input',calc);document.getElementById('hp').addEventListener('change',calc);
+const pk=$('#pack');if(pk){const t=()=>{$('#packsec').style.display=pk.checked?'':'none'};pk.addEventListener('change',t);t()}
+calc();
+})();
+</script>{% endblock %}

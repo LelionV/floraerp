@@ -1,0 +1,14 @@
+{% extends "print_base.html" %}{% block title %}Allocation sheet {{ o.code }}{% endblock %}
+{% block actions %}<a href="{% url 'order_allocation_xlsx' o.pk %}">Download Excel</a><a href="{% url 'order_confirmation' o.pk %}">Order confirmation</a><a href="{% url 'order' o.pk %}">Open order</a>{% endblock %}
+{% block doc %}<h1>ALLOCATION SHEET</h1><b>{{ o.code }}</b><br>{{ o.customer.name }}<br>{{ o.delivery_label|default:"No delivery date" }}{% endblock %}
+{% block body %}
+<div class="cols"><div><h4>Order</h4>Customer PO: <b>{{ o.customer_po|default:"—" }}</b><br>Destination: {{ o.destination|default:"—" }}<br>Status: {{ o.get_status_display }}</div>
+<div><h4>Progress</h4>Boxes ordered: <b>{{ o.boxes_ordered }}</b><br>Boxes allocated: <b>{{ o.boxes_allocated }}</b><br>{% if outstanding %}<span class="short">Still to allocate: {{ outstanding }}</span>{% else %}Fully allocated{% endif %}</div></div>
+{% for g in groups %}<div class="grp"><h3>{{ g.line.variety }} · {{ g.line.grade }} · {{ g.line.stem_length_cm }} cm <span style="font-weight:400">— ordered {{ g.line.boxes_ordered }}, allocated {{ g.line.allocated }}</span></h3>
+<table><thead><tr><th style="width:36px">Picked</th><th>Box</th><th>Type</th><th class="r">Stems</th><th>Cold store location</th><th class="r">Days stored</th><th>Status</th></tr></thead><tbody>
+{% for b in g.boxes %}<tr><td><span class="tick"></span></td><td><b>{{ b.code }}</b></td><td>{{ b.get_box_type_display }}</td><td class="r">{{ b.stems }}</td><td>{{ b.location|default:"—" }}</td><td class="r">{{ b.days_in_store|default_if_none:"—" }}</td><td>{{ b.get_status_display }}</td></tr>{% endfor %}
+{% if g.short %}<tr><td colspan="7" class="short">Short by {{ g.short }} box{{ g.short|pluralize:"es" }}. Not yet allocated.</td></tr>{% endif %}</tbody></table></div>
+{% empty %}<p>This order has no lines yet.</p>{% endfor %}
+{% if extra %}<div class="grp"><h3>Other boxes on this order</h3><table><thead><tr><th style="width:36px">Picked</th><th>Box</th><th>Grade</th><th class="r">Stems</th><th>Location</th></tr></thead><tbody>
+{% for b in extra %}<tr><td><span class="tick"></span></td><td><b>{{ b.code }}</b></td><td>{{ b.grading.grade }}</td><td class="r">{{ b.stems }}</td><td>{{ b.location|default:"—" }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+<div class="sign"><div>Picked by</div><div>Checked by</div></div>{% endblock %}

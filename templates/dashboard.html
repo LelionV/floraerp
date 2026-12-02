@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block content %}
+<div class="top"><div><h1>Farm to dispatch</h1><small>Today is {{ today|wkday }} (Day 1 = Monday)</small></div><div class="row" style="flex-wrap:wrap">
+<a class="btn ghost" href="{% url 'calendar' %}">Calendar</a><a class="btn ghost" href="{% url 'reports' %}">Reports</a>
+{% if perms.production.add_harvest %}<a class="btn ghost" href="{% url 'harvest_pack' %}">Harvest &amp; pack</a>{% endif %}
+{% if perms.sales.add_order %}<a class="btn ghost" href="{% url 'order_import' %}">Import orders</a><a class="btn" href="{% url 'order_new' %}">New order</a>{% endif %}</div></div>
+<div class="nums">
+{% if harvested is not None %}<div class="card num"><b>{{ harvested }}</b><span>stems harvested</span></div>{% endif %}
+{% if received is not None %}<div class="card num"><b>{{ received }}</b><span>stems received at packhouse</span></div>{% endif %}
+{% if surplus_boxes is not None %}<a class="card num" href="{% url 'surplus' %}"><b>{{ surplus_boxes }}</b><span>unsold boxes in cold store</span></a>{% endif %}
+{% if labels_needed is not None %}<a class="card num" href="{% url 'labels' %}"><b>{{ labels_needed }}</b><span>box labels to print</span></a>{% endif %}
+{% if aging is not None %}<div class="card num"><b>{{ aging }}</b><span>boxes in store over {{ max_days }} days {% if aging %}<span class="pill bad">sell first</span>{% endif %}</span></div>{% endif %}
+</div>
+{% if outlook %}<div class="card" style="margin-bottom:18px"><div class="top" style="margin:0 0 6px"><h3 style="margin:0">Weekly outlook</h3><small>Harvested is what was actually cut. Open is forecast minus booked.</small></div>
+{% include "_window.html" %}
+<table><thead><tr><th>Week</th><th class="r">Forecast</th><th class="r">Harvested</th><th class="r">Booked</th><th class="r">Open</th></tr></thead>
+{% for w, t in outlook %}<tr {% if w == this_week %}style="background:var(--accent-soft)"{% endif %}><td><b>{{ w|weekno }}</b> <span style="color:var(--mute)">{% if w == this_week %}this week{% endif %}</span></td>
+<td class="r">{{ t.forecast }}</td><td class="r">{% if w <= this_week %}{{ t.actual }}{% else %}—{% endif %}</td><td class="r">{{ t.booked }}</td>
+<td class="r">{% if w >= this_week %}<span class="pill {% if t.open > 0 %}ok{% elif t.forecast %}bad{% endif %}">{{ t.open }}</span>{% else %}—{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}
+{% if charts %}{% include "_charts.html" %}{% endif %}
+<div class="grid2">
+{% if pipeline %}<div class="card"><h3 style="margin-top:0">Where the boxes are</h3>
+{% for n, c, w in pipeline %}<div class="bar"><span>{{ n }}</span><div><div style="width:{{ w }}%"></div></div><b>{{ c }}</b></div>{% endfor %}</div>{% endif %}
+{% if rooms %}<div class="card"><h3 style="margin-top:0">Cold rooms</h3>
+{% for r in rooms %}<div style="margin:12px 0"><div class="row" style="justify-content:space-between"><b>{{ r.room.name }}</b>
+{% if r.last %}<span class="pill {% if r.ok %}ok{% else %}bad{% endif %}">{{ r.last.temperature_c }}°C {% if r.ok %}in range{% else %}out of range ({{ r.room.min_temp_c }}–{{ r.room.max_temp_c }}){% endif %}</span>{% else %}<span class="pill">no reading</span>{% endif %}</div>
+<div class="prog" style="margin:6px 0"><i style="width:{{ r.pct }}%"></i></div><small>{{ r.occupied }} of {{ r.capacity }} boxes</small></div>{% endfor %}</div>{% endif %}
+</div>
+<div class="grid2">
+{% if orders %}<div class="card"><h3 style="margin-top:0">Next deliveries</h3><table>
+{% for o in orders %}<tr><td><a href="{% url 'order' o.pk %}"><b>{{ o.code }}</b></a><br><small>{{ o.customer }} · {{ o.delivery_label|default:"no date" }}</small></td>
+<td style="width:40%"><div class="prog"><i style="width:{{ o.pct }}%"></i></div><small>{{ o.boxes_allocated }} / {{ o.boxes_ordered }} boxes{% if o.days_to_delivery is not None and o.days_to_delivery <= 2 and o.pct < 100 %} <span class="pill bad">{% if o.days_to_delivery < 0 %}overdue{% else %}due in {{ o.days_to_delivery }}d{% endif %}</span>{% endif %}</small></td></tr>{% endfor %}</table><p style="margin:10px 0 0"><a href="{% url 'deliveries' %}"><small>See the week's deliveries →</small></a></p></div>{% endif %}
+</div>
+{% if not pipeline and not rooms and not orders and harvested is None %}<div class="card">Your role has no modules yet. Ask an administrator to assign you a group.</div>{% endif %}
+{% endblock %}

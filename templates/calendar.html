@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% block title %}Planning calendar{% endblock %}{% block content %}
+<style>
+.cal{border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:1050px}.cal th{text-align:center;padding:8px 4px;font-size:13px}
+.cal td{border:1px solid var(--line);border-width:0 1px 1px 0;padding:6px;height:120px;vertical-align:top;background:var(--card)}.cal td.wk{width:150px;background:var(--bg)}
+.cal td.today{box-shadow:inset 0 0 0 2px var(--accent)}.cal td.past{background:color-mix(in srgb,var(--bg) 40%,var(--card))}.cal tr.now td.wk{border-left:4px solid var(--accent)}
+.dn{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--mute);margin-bottom:4px}.dn b{color:var(--ink)}
+.ev{display:block;border-left:3px solid;padding:2px 6px;margin:0 0 4px;border-radius:4px;background:var(--bg);font-size:12px;line-height:1.3;overflow:hidden;text-overflow:ellipsis}
+.ev small{display:block;color:var(--mute);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plus{opacity:0;font-size:12px}td:hover .plus{opacity:1}.lg{display:inline-flex;align-items:center;gap:6px;margin:0 12px 6px 0;font-size:13px;cursor:pointer}.lg i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.ws{font-size:12px;line-height:1.5}.ws b{font-size:14px}details summary{cursor:pointer;font-size:12px;color:var(--accent)}
+@media print{.cal td{height:auto}}
+</style>
+<div class="top"><div><h1>Planning calendar</h1><small>{{ title }} · today is {{ today_label }}. Day 1 = Monday … Day 7 = Sunday.</small></div>
+<div class="row noprint" style="flex-wrap:wrap"><a class="btn ghost" href="?start={{ prev|date:'Y-m-d' }}&weeks={{ n }}">← Earlier</a><a class="btn ghost" href="?start={{ this|date:'Y-m-d' }}&weeks={{ n }}">This week</a><a class="btn ghost" href="?start={{ next|date:'Y-m-d' }}&weeks={{ n }}">Later →</a><button class="btn ghost" onclick="print()">Print</button></div></div>
+<form class="card noprint" style="margin-bottom:14px" id="cf"><input type="hidden" name="filtered" value="1"><input type="hidden" name="start" value="{{ start|date:'Y-m-d' }}">
+<div>{% for k, name, c, checked in layers %}<label class="lg"><input type="checkbox" name="show" value="{{ k }}" {% if checked %}checked{% endif %} onchange="this.form.submit()"><i style="background:{{ c }}"></i>{{ name }}</label>{% endfor %}</div>
+<div class="row" style="flex-wrap:wrap;gap:10px;align-items:end;margin-top:6px">
+<div class="field" style="margin:0"><label>Go to week</label><div class="row" style="gap:4px"><input name="wk" type="number" min="1" max="53" style="width:90px" placeholder="Week no."><button class="btn ghost sm">Go</button></div></div>
+<div class="field" style="margin:0"><label>Weeks shown</label><select name="weeks" data-plain="1" style="width:auto" onchange="this.form.submit()"><option value="1" {% if n == 1 %}selected{% endif %}>1</option><option value="2" {% if n == 2 %}selected{% endif %}>2</option><option value="4" {% if n == 4 %}selected{% endif %}>4</option><option value="6" {% if n == 6 %}selected{% endif %}>6</option><option value="8" {% if n == 8 %}selected{% endif %}>8</option><option value="13" {% if n == 13 %}selected{% endif %}>13</option></select></div>
+<div class="field" style="margin:0;min-width:220px"><label>Variety</label><select name="variety" onchange="this.form.submit()"><option value="">All varieties</option>{% for pk, name in varieties %}<option value="{{ pk }}" {% if variety == pk|stringformat:"s" %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
+</div></form>
+<div class="card" style="padding:0"><table class="cal"><thead><tr><th style="width:150px">Week</th>{% for n_, name in days %}<th>Day {{ n_ }}<br><small style="font-weight:400">{{ name }}</small></th>{% endfor %}</tr></thead><tbody>
+{% for row in grid %}<tr {% if row.now %}class="now"{% endif %}><td class="wk"><b>{{ row.label }}</b>
+{% if row.sum and show_forecast %}<div class="ws"><span style="color:#5c8a2e">●</span> <b>{{ row.sum.forecast|num }}</b> sellable<br><span style="color:var(--mute)">{{ row.sum.gross|num }} to cut</span><br>{{ row.sum.booked|num }} booked · <span class="pill {% if row.sum.open > 0 %}ok{% else %}bad{% endif %}">{{ row.sum.open|num }} open</span>{% if row.sum.actual %}<br>{{ row.sum.actual|num }} harvested{% endif %}
+{% if row.sum.top %}<details><summary>By variety</summary>{% for v, s in row.sum.top %}<small style="display:block">{{ v }} {{ s|num }}</small>{% endfor %}</details>{% endif %}</div>{% endif %}
+{% for e in row.undated %}<a class="ev" style="border-color:{{ e.c }}" href="{{ e.url }}">{{ e.text }}<small>{{ e.sub }}</small></a>{% endfor %}</td>
+{% for d in row.days %}<td class="{% if d.today %}today{% endif %} {% if d.past %}past{% endif %}"><div class="dn"><b>Day {{ d.n }}</b>{% if d.today %}<span class="pill">Today</span>{% endif %}
+<span class="noprint">{% if can_order and not d.past %}<a class="plus" title="New order for {{ d.d|wkday }}" href="{% url 'order_new' %}?date={{ d.d|date:'Y-m-d' }}">+ order</a>{% endif %}{% if can_harvest %}{% if d.past or d.today %} <a class="plus" title="Harvest and pack on {{ d.d|wkday }}" href="{% url 'harvest_pack' %}?date={{ d.d|date:'Y-m-d' }}">+ harvest</a>{% endif %}{% endif %}</span></div>
+{% for e in d.ev %}<a class="ev" style="border-color:{{ e.c }}" {% if e.url %}href="{{ e.url }}"{% endif %} title="{{ e.text }} {{ e.sub }}">{{ e.text }}{% if e.sub %}<small>{{ e.sub }}</small>{% endif %}</a>{% endfor %}
+{% if d.more %}<details><summary>+{{ d.more|length }} more</summary>{% for e in d.more %}<a class="ev" style="border-color:{{ e.c }}" {% if e.url %}href="{{ e.url }}"{% endif %}>{{ e.text }}{% if e.sub %}<small>{{ e.sub }}</small>{% endif %}</a>{% endfor %}</details>{% endif %}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table></div>{% endblock %}
