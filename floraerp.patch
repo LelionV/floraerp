@@ -1,0 +1,1678 @@
+From 0e78515c4bdf0223d71c49d0f981378fc5781f98 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 07:45:50 +0300
+Subject: [PATCH] Add lighting schedules, packaging stock and bucket packs
+ (v1.9.0)
+
+Lighting schedules (production):
+- LightingSchedule: lights on / off times for a whole block or one planting's
+  beds, with an optional From and Until date (From empty = today, Until empty =
+  no end). Off earlier than on runs past midnight; dates are the days the
+  lights come on. Overlapping schedules for the same place are refused.
+- Lighting plan page (/lighting/): places lit on a night, what should be on
+  now, first/last nights, starts and stops in the next 14 days; printable.
+- Calendar layer "Lights on / off", report "Lighting hours", overview tile,
+  "Lights" button on plantings, desktop API lighting/day/.
+
+Packaging and buckets (packhouse):
+- Box type "Bucket" (BK) next to quarter, half and full box; offered on
+  Harvest & pack, both APIs and the customer's new "Preferred pack".
+- PackagingMaterial + PackagingMovement: stock = last count + in - out - what
+  the packs made since used (worked out from boxes and buckets, per pack and
+  per bunch). Packaging stock page (/packaging/) with use in 7 days, days left,
+  needs for the coming weeks' orders and shortages; Excel export, report
+  "Packaging used and received", overview tile, desktop API packaging/.
+
+Also: time inputs in generic forms, times shown as HH:MM in lists and Excel,
+page help, SOP sections 2c and 3b, demo data, migrations and tests.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011AuxpqVdqda7DsHvHQon1Y
+---
+ README.md                                     |  11 +-
+ docs/desktop_api.md                           |   6 +-
+ docs/mobile_api.md                            |   2 +-
+ erp/desktop_api.py                            |  42 +++++-
+ erp/excel.py                                  |   5 +-
+ erp/harvest_views.py                          |   6 +-
+ erp/lighting_views.py                         |  30 ++++
+ erp/packaging_views.py                        |  32 +++++
+ erp/pagehelp.py                               |  33 ++++-
+ erp/planning.py                               |  13 ++
+ erp/sop.py                                    |  28 +++-
+ erp/test_lighting_packaging.py                |  95 +++++++++++++
+ erp/urls.py                                   |   4 +-
+ erp/views.py                                  |  22 ++-
+ farm/management/commands/seed_demo.py         |  18 ++-
+ farm/templatetags/flora.py                    |   5 +-
+ packhouse/admin.py                            |  11 ++
+ .../migrations/0006_packaging_and_buckets.py  |  54 ++++++++
+ packhouse/models.py                           |  65 ++++++++-
+ packhouse/packaging.py                        |  86 ++++++++++++
+ packhouse/tests.py                            |  51 +++++++
+ production/admin.py                           |   5 +
+ production/lighting.py                        | 129 ++++++++++++++++++
+ .../migrations/0007_lightingschedule.py       |  33 +++++
+ production/models.py                          |  89 +++++++++++-
+ production/tests.py                           |  64 ++++++++-
+ reports/builtin.py                            |  31 +++++
+ .../0005_alter_customer_preferred_box_type.py |  16 +++
+ sales/models.py                               |   3 +-
+ templates/dashboard.html                      |   2 +
+ templates/harvest_pack.html                   |   9 +-
+ templates/lighting.html                       |  31 +++++
+ templates/list.html                           |   4 +
+ templates/packaging.html                      |  28 ++++
+ 34 files changed, 1031 insertions(+), 32 deletions(-)
+ create mode 100644 erp/lighting_views.py
+ create mode 100644 erp/packaging_views.py
+ create mode 100644 erp/test_lighting_packaging.py
+ create mode 100644 packhouse/migrations/0006_packaging_and_buckets.py
+ create mode 100644 packhouse/packaging.py
+ create mode 100644 production/lighting.py
+ create mode 100644 production/migrations/0007_lightingschedule.py
+ create mode 100644 sales/migrations/0005_alter_customer_preferred_box_type.py
+ create mode 100644 templates/lighting.html
+ create mode 100644 templates/packaging.html
+
+diff --git a/README.md b/README.md
+index 36444fd..4bdc9a9 100644
+--- a/README.md
++++ b/README.md
+@@ -1,4 +1,4 @@
+-# Flora ERP (v1.8.0)
++# Flora ERP (v1.9.0)
+ 
+ Farm-to-dispatch ERP for a horticultural farm: plantings and the cultivation schedule, harvest, packhouse, cold store, customer orders, export shipments, with a full audit trail, a REST API and role-based permissions.
+ 
+@@ -10,7 +10,7 @@ python manage.py migrate
+ python manage.py seed_demo          # optional sample data and one login per role
+ python manage.py runserver
+ ```
+-After upgrading, run `python manage.py migrate` and `python manage.py seed_roles` again so roles get the report permissions.
++After upgrading, run `python manage.py migrate` and `python manage.py seed_roles` again so roles get the permissions of new screens (v1.9: lighting schedules, packaging).
+ Without demo data: `python manage.py seed_roles` then `python manage.py createsuperuser`.
+ Demo logins: `admin` / `admin1234`; `packhouse`, `farm`, `sales`, `coldstore`, `export`, `auditor` / `flora1234`. Change them before real use.
+ 
+@@ -19,8 +19,8 @@ Demo logins: `admin` / `admin1234`; `packhouse`, `farm`, `sales`, `coldstore`, `
+ |---|---|
+ | `erp/` | project: `settings.py`, `urls.py`, `views.py` (pages), `planning.py` (calendar), `harvest_views.py`, `import_views.py`, `api.py` (REST), `excel.py` (Excel helper), `wsgi.py`, `asgi.py` |
+ | `farm/` | sites, farms, blocks, species, varieties, grades, reject reasons, commands `seed_roles` and `seed_demo` |
+-| `production/` | plantings, crop treatments (pre-harvest intervals), cultivation schedule, harvests, `harvesting.py` (harvest & pack in one step) |
+-| `packhouse/` | receiving, grading, boxes and their status history |
++| `production/` | plantings, crop treatments (pre-harvest intervals), cultivation schedule, harvests, `harvesting.py` (harvest & pack in one step), lighting schedules (`lighting.py`) |
++| `packhouse/` | receiving, grading, boxes and buckets and their status history, packaging materials and stock (`packaging.py`) |
+ | `coldstore/` | cold rooms, storage locations, temperature readings |
+ | `sales/` | customers, orders and lines, `availability.py` (weekly availability, surplus, order saving), `importer.py` (orders from Excel) |
+ | `exports/` | shipments |
+@@ -30,6 +30,9 @@ Demo logins: `admin` / `admin1234`; `packhouse`, `farm`, `sales`, `coldstore`, `
+ | `docs/` | `mobile_api.md`, the phone API guide |
+ 
+ ## Key behaviour
++* **Lighting schedules** (Production → *Lighting schedules*, or *Lights* on a planting row): growers set when the lights go **on** and **off** each night for a whole block, or for one planting's beds (the block fills in from the planting), with an optional **From** and **Until** date. From empty = today; Until empty = no end yet. An off time earlier than the on time runs past midnight (22:00 → 02:00 next morning); the dates are the days the lights come on. Overlapping schedules for the same place are refused; *Active* pauses one. The **Lighting plan** (`/lighting/`) lists every place to light on a night with on/off times, hours, first/last night, what should be on right now, and what starts or stops in the next 14 days (printable for the night shift). Also: calendar layer *Lights on / off*, report *Lighting hours*, overview tile, desktop API `lighting/day/`.
++* **Packaging stock** (Packhouse → *Packaging stock*, `/packaging/`): cartons, buckets, sleeves, rubber bands, flower food and labels, each with how much a pack (box or bucket) and a bunch uses. Stock goes down by itself as packs are made (worked out from the boxes and buckets, so nobody books usage); record deliveries, returned buckets, damage and stock counts (a count sets the stock). The page shows on hand, use in the last 7 days, how long it lasts, what the confirmed and draft orders of the next 1–8 weeks still need (in each customer's *Preferred pack*) and what is short. Report *Packaging used and received*, overview tile, Excel export, desktop API `packaging/`.
++* **Buckets**: *Bucket* is a pack type next to quarter, half and full box (a wet pack). Choose it under *Pack in* on Harvest & pack (and in both apps); set a customer's *Preferred pack* to Bucket so their orders count buckets.
+ * **Desktop app** (`flora_desktop/`, Flutter for Windows, macOS, Linux): a smaller module-based app (Overview, Orders, Harvest, Forecast, Calendar, Cold store, Reports, History, SOP) that uses **`/api/desktop/v1/`** (`erp/desktop_api.py`, guide in `docs/desktop_api.md`). The API calls the same functions as the web pages, and the server decides which modules each role sees, so both apps do the same thing.
+ * **Forecast by grade** (`/forecast/`): stems to cut − expected rejects (variety reject rate) = sellable, split by the variety's grade mix (`/forecast/grade-mix/`, or learned from the last 12 weeks of grading), against bookings per variety *and grade* → open per grade. Tabs: by variety and grade (with chart), by planting, accuracy (forecast vs actually cut, bias, suggested yield with one-click apply). Excel export has all three. Availability, the order screen's stock check (now per grade) and the calendar use sellable stems. Reports: *Grade forecast against bookings*, *Forecast accuracy*; customer reports show grades.
+ * **Info panels** list what to do, what each field/column means (form pages explain their own fields), tips, common mistakes and related pages; the generated SOP includes the same.
+diff --git a/docs/desktop_api.md b/docs/desktop_api.md
+index 3ea8594..0bf9033 100644
+--- a/docs/desktop_api.md
++++ b/docs/desktop_api.md
+@@ -11,7 +11,7 @@ with 400 (rule broken), 401 (not signed in), 403 (role can't), 404. Dates are IS
+ | POST | `auth/logout/` | delete the token | — |
+ | GET | `me/` | user, roles, `modules` to show, `can` flags, company, settings | the menu |
+ | GET | `help/`, `help/<page>/` | i-button text | `erp/pagehelp.py` |
+-| GET | `lookups/` | customers, varieties, grades, plantings, locations, reject reasons | dropdowns |
++| GET | `lookups/` | customers, varieties, grades, plantings, locations, reject reasons, box types (incl. bucket) | dropdowns |
+ | GET | `dashboard/` | charts, next deliveries, cold rooms | Overview |
+ | GET | `deliveries/?week=` | orders by Day 1–7 (also tops up standing orders) | Deliveries |
+ | GET / POST | `orders/` | list / create or update with lines (`reason` when updating) | New order, `save_order` |
+@@ -22,7 +22,9 @@ with 400 (rule broken), 401 (not signed in), 403 (role can't), 404. Dates are IS
+ | GET | `standing-orders/`; POST `standing-orders/generate/` | list with coming weeks; create due orders | Standing orders |
+ | GET | `price-check/?customer=&date=` | price lists that apply | Customer prices |
+ | GET | `harvest/day/?day=` | Day 1–7 strip, plantings due / overdue / cut, recent batches | Harvest board |
+-| POST | `harvest/batch/` | record a batch and pack it, or pack an earlier one (`harvest`) | Harvest & pack |
++| POST | `harvest/batch/` | record a batch and pack it, or pack an earlier one (`harvest`); `box_type` QB / HB / FB / BK (bucket) | Harvest & pack |
++| GET | `lighting/day/?day=` | places lit that night (on / off, next morning, hours, night n, first / last), Day 1–7 strip, `on_now`, starts and stops in 14 days | Lighting plan |
++| GET | `packaging/?weeks=2` | packaging stock, use in 7 days, days left, needed for orders, short, packs still to make | Packaging stock |
+ | GET | `forecast/grade/?start=&weeks=&variety=` | cut, rejects, sellable, per grade forecast / booked / open / graded | Forecast |
+ | GET | `forecast/accuracy/?n=`; POST `forecast/apply-yield/` | accuracy; apply a suggested yield | Forecast → Accuracy |
+ | GET / POST | `forecast/grade-mix/` | reject rates and grade shares, learned figures; save | Grade mix |
+diff --git a/docs/mobile_api.md b/docs/mobile_api.md
+index 1ff7b9a..d4d54d2 100644
+--- a/docs/mobile_api.md
++++ b/docs/mobile_api.md
+@@ -43,7 +43,7 @@ Permissions: booking in, out and writing off need the role permission to change
+ | `POST boxes/<code>/reprint/` | `{reason?}` flags the label for reprinting; it shows under Box labels on the website |
+ | `GET plantings/<code>/` | a planting by its code (bed tag): today's status (due, overdue, cut), expected stems, last batch, pre-harvest blocks, recent batches |
+ | `GET harvest/day/?day=YYYY-MM-DD` | plantings to cut (overdue first) and batches of the last 14 days with stems still to pack |
+-| `POST harvest/` | record a batch: `{planting, stems, day?, notes?, client_ref?, pack?, grades:[{grade, stems}], rejected?, reject_reason?, box_type?, bunches_per_box?, stems_per_bunch?, location?}`. With `pack: true` it is graded and boxed in the same step, exactly like Harvest & pack |
++| `POST harvest/` | record a batch: `{planting, stems, day?, notes?, client_ref?, pack?, grades:[{grade, stems}], rejected?, reject_reason?, box_type?, bunches_per_box?, stems_per_bunch?, location?}`. With `pack: true` it is graded and boxed in the same step, exactly like Harvest & pack. `box_type`: QB, HB, FB or BK (bucket) |
+ | `GET batches/<code>/` | a harvest batch: stems, still to pack, graded per grade with the box codes, its change history |
+ | `POST batches/<code>/pack/` | grade and box stems of a batch that are not packed yet (the packhouse on its own). Same packing fields as `harvest/` |
+ | `GET rooms/` | cold rooms with range, occupancy and the last reading (in range or not) |
+diff --git a/erp/desktop_api.py b/erp/desktop_api.py
+index c84c9ea..0d90140 100644
+--- a/erp/desktop_api.py
++++ b/erp/desktop_api.py
+@@ -125,13 +125,15 @@ def lookups(request):
+     """Lists for dropdowns."""
+     from coldstore.models import StorageLocation
+     from farm.models import Grade, RejectReason, Variety
++    from packhouse.models import Box
+     from production.models import Planting
+     from sales.models import Customer
+     u = request.user
+     out = {"grades": list(Grade.objects.order_by("name").values("id", "name")),
+            "varieties": [{"id": v.pk, "name": v.name, "colour": v.colour, "stems_per_bunch": v.stems_per_bunch, "stem_length_cm": v.stem_length_min_cm,
+                           "reject_rate_pct": float(v.reject_rate_pct), "harvest_interval_days": v.harvest_interval_days} for v in Variety.objects.order_by("name")],
+-           "reject_reasons": list(RejectReason.objects.order_by("name").values("id", "name"))}
++           "reject_reasons": list(RejectReason.objects.order_by("name").values("id", "name")),
++           "box_types": [{"id": k, "name": n} for k, n in Box.TYPES]}
+     if u.has_perm("sales.view_customer") or u.has_perm("sales.view_order"):
+         out["customers"] = list(Customer.objects.filter(is_active=True).order_by("name").values("id", "name", "code", "currency", "city", "country"))
+     if u.has_perm("production.view_planting"):
+@@ -324,6 +326,7 @@ def harvest_batch(request):
+     grades:[{grade, stems}], box_type?, bunches_per_box?, stems_per_bunch?, location?} or {harvest: id, ...packing fields} to pack an earlier batch."""
+     from coldstore.models import StorageLocation
+     from farm.models import Grade, RejectReason
++    from packhouse.models import Box
+     from production.harvesting import harvest_and_pack, unpacked
+     from production.models import Harvest, Planting
+     u, d = request.user, request.data
+@@ -335,7 +338,7 @@ def harvest_batch(request):
+     grades = [(gmap.get(int(x["grade"])), int(x.get("stems") or 0)) for x in d.get("grades") or [] if str(x.get("grade", "")).isdigit()]
+     loc = StorageLocation.objects.filter(pk=d.get("location")).first() if d.get("location") and u.has_perm("packhouse.change_box") else None
+     kw = dict(pack=pack, rejected=int(d.get("rejected") or 0), reject_reason=RejectReason.objects.filter(pk=d.get("reject_reason") or 0).first(),
+-              grades=grades, box_type=d.get("box_type") if d.get("box_type") in ("QB", "HB", "FB") else "HB", bunches_per_box=int(d.get("bunches_per_box") or 10),
++              grades=grades, box_type=d.get("box_type") if d.get("box_type") in dict(Box.TYPES) else "HB", bunches_per_box=int(d.get("bunches_per_box") or 10),
+               stems_per_bunch=int(d.get("stems_per_bunch") or 0) or None, location=loc, reason=str(d.get("reason", "")))
+     if harvest: out = harvest_and_pack(u, harvest=harvest, **kw)
+     else:
+@@ -399,6 +402,39 @@ def grade_mix(request):
+          "learned": {"reject_pct": (learn.get(v.pk) or {}).get("reject"), "shares": {str(k): x for k, x in ((learn.get(v.pk) or {}).get("mix") or {}).items()},
+                      "received": (learn.get(v.pk) or {}).get("received", 0)}} for v in Variety.objects.order_by("name")]})
+ 
++# ---------------- lighting ----------------
++@desk("GET")
++def lighting_day(request):
++    """?day=YYYY-MM-DD → the places lit on the night that starts that day (on / off times, hours, night number), the Day 1-7 strip,
++    what should be on right now, and the schedules that start or stop in the next 14 days. Same as the Lighting plan page."""
++    from production.lighting import changes, on_now, plan_for_day, week_strip
++    need(request.user, "production.view_lightingschedule")
++    today = date.today()
++    day = _date(request.query_params.get("day"), today)
++    brief = lambda s: {"id": s.pk, "where": s.where, "block": s.block.code, "planting": s.planting.code if s.planting_id else None,
++                       "purpose": s.get_purpose_display(), "times": s.times, "hours": s.hours, "from": dt(s.start_date), "until": dt(s.end_date)}
++    return Response({"day": dt(day),
++                     "strip": [{**dt(x["d"]), "name": x["name"], "places": x["places"], "hours": x["hours"], "today": x["today"]} for x in week_strip(day, today)],
++                     "rows": [{**brief(r["s"]), "on": r["on"].isoformat(timespec="minutes"), "off": r["off"].isoformat(timespec="minutes"), "next_morning": r["next_morning"],
++                               "minutes": r["minutes"], "night": r["night"], "first": r["first"], "last": r["last"], "nights_left": r["left"]} for r in plan_for_day(day)],
++                     "on_now": [{**brief(x), "off": off.isoformat(timespec="minutes")} for x, off in (on_now() if day == today else [])],
++                     "changes": [{**dt(d), "change": kind, "schedule": brief(x)} for d, kind, x in changes(day, day + timedelta(days=14))]})
++
++# ---------------- packaging ----------------
++@desk("GET")
++def packaging(request):
++    """?weeks=2 → packaging stock, use in the last 7 days, what the orders of the next weeks need, packs still to make. Same as Packaging stock."""
++    from packhouse.models import Box
++    from packhouse.packaging import overview
++    need(request.user, "packhouse.view_packagingmaterial")
++    w = request.query_params.get("weeks", "2")
++    rows, packs, end = overview(int(w) if w in ("1", "2", "4", "8") else 2)
++    names = dict(Box.TYPES)
++    return Response({"until": dt(end), "packs": [{"pack": t, "name": names.get(t, t), "packs": p, "bunches": b} for t, (p, b) in sorted(packs.items())],
++                     "rows": [{"id": r["m"].pk, "name": r["m"].name, "kind": r["m"].get_kind_display(), "unit": r["m"].unit, "used_for": r["m"].used_for,
++                               "use": r["m"].use_rate, "stock": r["stock"], "used_last_7_days": r["used7"], "days_left": r["days_left"], "needed": r["need"],
++                               "short": r["short"], "reorder_level": r["m"].reorder_level, "status": r["status"]} for r in rows]})
++
+ # ---------------- calendar ----------------
+ @desk("GET")
+ def calendar_view(request):
+@@ -541,7 +577,7 @@ urls = [
+     path("deliveries/", deliveries), path("orders/", orders), path("orders/<int:pk>/", order_detail), path("orders/<int:pk>/allocate/", order_allocate),
+     path("orders/import/", order_import), path("orders/import/template/", order_import_template), path("availability/", availability_view),
+     path("standing-orders/", standing_orders), path("standing-orders/generate/", standing_generate), path("price-check/", price_check),
+-    path("harvest/day/", harvest_day), path("harvest/batch/", harvest_batch),
++    path("harvest/day/", harvest_day), path("harvest/batch/", harvest_batch), path("lighting/day/", lighting_day), path("packaging/", packaging),
+     path("forecast/grade/", forecast_grade), path("forecast/accuracy/", forecast_accuracy), path("forecast/apply-yield/", forecast_apply_yield), path("forecast/grade-mix/", grade_mix),
+     path("calendar/", calendar_view), path("reports/", reports_list), path("reports/<str:key>/", report_run), path("reports/custom/<int:pk>/", report_custom),
+     path("boxes/", boxes), path("boxes/<int:pk>/move/", box_move), path("trace/<str:code>/", trace),
+diff --git a/erp/excel.py b/erp/excel.py
+index 0824278..37a1a2f 100644
+--- a/erp/excel.py
++++ b/erp/excel.py
+@@ -1,4 +1,4 @@
+-from datetime import date, datetime
++from datetime import date, datetime, time
+ from decimal import Decimal
+ from io import BytesIO
+ from django.http import HttpResponse
+@@ -14,7 +14,7 @@ def clean(v):
+     if isinstance(v, bool): return "Yes" if v else "No"
+     if isinstance(v, Decimal): return float(v)
+     if isinstance(v, datetime): return timezone.localtime(v).replace(tzinfo=None) if timezone.is_aware(v) else v
+-    if isinstance(v, (int, float, date, str)): return v
++    if isinstance(v, (int, float, date, time, str)): return v
+     return str(v)
+ 
+ def workbook_response(filename, sheets):
+@@ -34,6 +34,7 @@ def workbook_response(filename, sheets):
+                 v = clean(v); cell = ws.cell(r, c, v)
+                 if isinstance(v, datetime): cell.number_format = "dd/mm/yyyy hh:mm"
+                 elif isinstance(v, date): cell.number_format = "dd/mm/yyyy"
++                elif isinstance(v, time): cell.number_format = "hh:mm"
+                 elif isinstance(v, float): cell.number_format = "#,##0.00"
+         if s.get("totals"):
+             r += 1
+diff --git a/erp/harvest_views.py b/erp/harvest_views.py
+index e65261f..c935d60 100644
+--- a/erp/harvest_views.py
++++ b/erp/harvest_views.py
+@@ -46,6 +46,7 @@ def pack(request, pk=None):
+     """New harvest with optional packing (pk=None), or pack the remaining stems of an existing harvest."""
+     from coldstore.models import StorageLocation
+     from farm.models import Grade, RejectReason
++    from packhouse.models import Box
+     from production.harvesting import harvest_and_pack, unpacked
+     from production.models import Harvest, HarvestForecast, Planting
+     u = request.user
+@@ -75,7 +76,7 @@ def pack(request, pk=None):
+             loc = None
+             if form["location"] and can_store: loc = StorageLocation.objects.filter(pk=form["location"]).first()
+             kw = dict(pack=form["pack"], rejected=_int(form["rejected"]), reject_reason=RejectReason.objects.filter(pk=form["reject_reason"]).first() if form["reject_reason"].isdigit() else None,
+-                      grades=gl, box_type=form["box_type"] if form["box_type"] in ("QB", "HB", "FB") else "HB", bunches_per_box=_int(form["bunches_per_box"]) or 10,
++                      grades=gl, box_type=form["box_type"] if form["box_type"] in dict(Box.TYPES) else "HB", bunches_per_box=_int(form["bunches_per_box"]) or 10,
+                       stems_per_bunch=_int(form["stems_per_bunch"]) or None, location=loc, reason=p.get("reason", "").strip())
+             if harvest:
+                 out = harvest_and_pack(u, harvest=harvest, **kw)
+@@ -114,4 +115,5 @@ def pack(request, pk=None):
+     plan = next((r for r in day_plan if r["p"].pk == sel), None) if sel else None
+     rec = [str(r["p"].pk) for r in day_plan if r["status"] in ("due", "overdue")] or rec
+     return render(request, "harvest_pack.html", {"harvest": harvest, "left": unpacked(harvest) if harvest else None, "form": form, "plantings": plantings, "rec": ",".join(rec),
+-        "grades": grades, "reasons": reasons, "locations": locations, "can_pack": can_pack, "params": params, "today": date.today(), "plan": plan})
++        "grades": grades, "reasons": reasons, "locations": locations, "can_pack": can_pack, "params": params, "today": date.today(), "plan": plan,
++        "box_types": Box.TYPES})
+diff --git a/erp/lighting_views.py b/erp/lighting_views.py
+new file mode 100644
+index 0000000..fb24fae
+--- /dev/null
++++ b/erp/lighting_views.py
+@@ -0,0 +1,30 @@
++"""Lighting plan: which blocks and plantings get light on a night, from when to when, what should be on right now,
++and which schedules start or stop in the coming days. The schedules themselves are edited under Production → Lighting schedules."""
++from datetime import date, timedelta
++from django.contrib import messages
++from django.contrib.auth.decorators import login_required
++from django.core.exceptions import PermissionDenied
++from django.shortcuts import render
++from farm.utils import monday, nearest_week, week_day
++
++AHEAD = 14   # days of coming starts and stops shown
++
++@login_required
++def plan(request):
++    from production.lighting import changes, hours_label, on_now, plan_for_day, week_strip
++    u = request.user
++    if not u.has_perm("production.view_lightingschedule"): raise PermissionDenied
++    today = date.today()
++    try: day = date.fromisoformat(request.GET["day"])
++    except (KeyError, ValueError): day = today
++    if request.GET.get("wk", "").isdigit():
++        try: day = nearest_week(request.GET["wk"], int(request.GET.get("d") or 1))
++        except ValueError as e: messages.error(request, str(e))
++    rows = plan_for_day(day)
++    w = monday(day)
++    return render(request, "lighting.html", {
++        "day": day, "label": week_day(day), "today": today, "rows": rows, "strip": week_strip(day, today),
++        "total": hours_label(sum(r["minutes"] for r in rows)) if rows else "", "now": on_now() if day == today else [],
++        "changes": changes(day, day + timedelta(days=AHEAD)), "ahead": AHEAD,
++        "prev": day - timedelta(days=1), "next": day + timedelta(days=1), "week": w, "prev_week": w - timedelta(weeks=1), "next_week": w + timedelta(weeks=1),
++        "can_add": u.has_perm("production.add_lightingschedule"), "can_change": u.has_perm("production.change_lightingschedule")})
+diff --git a/erp/packaging_views.py b/erp/packaging_views.py
+new file mode 100644
+index 0000000..938dff5
+--- /dev/null
++++ b/erp/packaging_views.py
+@@ -0,0 +1,32 @@
++"""Packaging stock: what is on hand, how fast it goes, and what the orders of the coming weeks still need packed.
++Materials and their movements are edited under Packhouse → Packaging materials / Packaging stock movements."""
++from datetime import date
++from django.contrib.auth.decorators import login_required
++from django.core.exceptions import PermissionDenied
++from django.shortcuts import render
++from farm.utils import week_day
++from .excel import workbook_response
++
++@login_required
++def overview(request):
++    from packhouse.models import Box, PackagingMovement
++    from packhouse.packaging import overview as rows_for
++    u = request.user
++    if not u.has_perm("packhouse.view_packagingmaterial"): raise PermissionDenied
++    g = request.GET
++    choices = [1, 2, 4, 8]
++    weeks = int(g["weeks"]) if g.get("weeks") in {str(n) for n in choices} else 2
++    rows, packs, end = rows_for(weeks)
++    names = dict(Box.TYPES)
++    packs = [(names.get(t, t), p, b) for t, (p, b) in sorted(packs.items())]
++    if g.get("export") == "xlsx":
++        return workbook_response(f"packaging-{date.today():%Y%m%d}.xlsx", [
++            {"title": "Packaging stock", "intro": [("Orders up to", week_day(end, year=True))],
++             "headers": ["Packaging", "Kind", "Used for", "Use", "Unit", "On hand", "Used last 7 days", "Lasts (days)", "Needed for orders", "Short", "Reorder below", "Status"],
++             "rows": [[r["m"].name, r["m"].get_kind_display(), r["m"].used_for, r["m"].use_rate, r["m"].unit, r["stock"], r["used7"], r["days_left"], r["need"], r["short"],
++                       r["m"].reorder_level, r["status"]] for r in rows]},
++            {"title": "Still to pack", "headers": ["Pack", "Packs", "Bunches"], "rows": [list(x) for x in packs]}])
++    return render(request, "packaging.html", {"rows": rows, "weeks": weeks, "choices": choices, "end": end, "today": date.today(), "packs": packs,
++        "moves": PackagingMovement.objects.select_related("material", "recorded_by")[:15] if u.has_perm("packhouse.view_packagingmovement") else [],
++        "can_add": u.has_perm("packhouse.add_packagingmaterial"), "can_move": u.has_perm("packhouse.add_packagingmovement"),
++        "can_change": u.has_perm("packhouse.change_packagingmaterial"), "attention": sum(1 for r in rows if r["status"] != "OK")})
+diff --git a/erp/pagehelp.py b/erp/pagehelp.py
+index 3783c53..98a79a6 100644
+--- a/erp/pagehelp.py
++++ b/erp/pagehelp.py
+@@ -101,7 +101,7 @@ PAGES = {
+     "harvest_pack": P("Harvest & pack a batch", "Record one harvest batch and, if you want, grade and box it in the same step.",
+         ["Choose the planting (starred = due on this day), the Week and Day, and the stems cut.",
+          "Leave “Pack now” ticked to grade: stems per grade, plus rejects and the reason.",
+-         "Set box type, bunches per box and stems per bunch; optionally a cold-store location.",
++         "Choose the pack (quarter, half or full box, or bucket), bunches per pack and stems per bunch; optionally a cold-store location.",
+          "Save, “Save & next batch” (same planting) or “Save & another planting”."],
+         [("Batch code", "HB-26W45-D2-03 = the 3rd batch of Week 45, Day 2, 2026."), ("Loose stems", "Stems that don't make a full bunch; reported, not boxed.")],
+         ["Untick “Pack now” to leave grading to the packhouse.", "Boxes put into the cold store go to waiting orders automatically."],
+@@ -109,6 +109,36 @@ PAGES = {
+         [("Harvest board", "/harvest/"), ("Grade mix", "/forecast/grade-mix/")]),
+     "harvest_pack_existing": P("Pack a batch", "Grade and box the stems of a batch that are not packed yet.",
+         ["Enter stems per grade and rejects.", "Choose boxes and, if you like, a cold-store location.", "Save."], [], [], [], []),
++    "lighting": P("Lighting plan", "Which blocks and beds get light on a night, when the lights go on and off, what should be on right now, and which schedules start or stop soon.",
++        ["Pick the night in the Day 1–7 strip (or Previous / Next day, or type a week number).",
++         "Switch on the places listed at their On time; lights that go off after midnight go off the next morning.",
++         "Check “Starting and stopping” for first nights and last nights in the next two weeks.",
++         "Add or change a schedule with “New lighting schedule”, or “Lights” on a planting row. Print the plan for the night shift."],
++        [("On / Off", "The times the lights switch on and off. An Off time earlier than On means the next morning."),
++         ("Night", "Which night of the schedule this is; the first and last nights are marked."),
++         ("Until", "The last day the lights come on. Empty = no end date yet."),
++         ("Should be on right now", "Shown on today: tonight's lights, and last night's that are still on this morning.")],
++        ["A schedule covers a whole block, or one planting's beds when you choose the planting.",
++         "Leave “From” empty to start today; set “Until” when the long-day period ends so the lights stop by themselves.",
++         "Untick Active to pause a schedule without losing it. The calendar has a “Lights on / off” layer."],
++        ["Two schedules for the same place whose times overlap are refused: change the times or the dates, or end the other one.",
++         "Dates are the days the lights come ON: 22:00–02:00 until Day 5 means the last lights go off at 02:00 on Day 6."],
++        [("Lighting schedules", "/m/production.lightingschedule/"), ("Calendar", "/calendar/"), ("Plantings", "/m/production.planting/")]),
++    "packaging": P("Packaging stock", "Cartons, buckets, sleeves, bands, flower food and labels: what is on hand, how fast it goes, and what the coming orders still need.",
++        ["Add each packaging item once: what it is, which packs use it, and how much each box or bucket and each bunch uses.",
++         "Do a stock count to start (Count), then record each delivery (Delivery in) and buckets coming back (Returned).",
++         "Packing takes stock off by itself: every box or bucket made uses its share.",
++         "Check “Needed for orders” and “Short” for the coming weeks, and order more before you run out."],
++        [("On hand", "The last count + what came in since − what went out since − what the packs made since used."),
++         ("Used last 7 days", "What the boxes and buckets packed in the last 7 days used."),
++         ("Lasts", "Days the stock lasts at the last 7 days' pace."),
++         ("Needed for orders", "Confirmed and draft orders in the period, less boxes already allocated, packed in each customer's preferred pack (box size or bucket)."),
++         ("Status", "Out = none left; Short = less than the orders need; Low = below the reorder level.")],
++        ["Set the customer's “Preferred pack” to Bucket for wet-pack customers so their orders count buckets, not cartons.",
++         "A stock count always wins: it sets the stock to what you counted.", "Export Excel to send the list to purchasing."],
++        ["Changing a rate (per pack or per bunch) also changes the use worked out since the last count: do a count after changing rates.",
++         "Packaging used for anything other than packing (samples, damage) must be recorded, or the stock will look too high."],
++        [("Packaging materials", "/m/packhouse.packagingmaterial/"), ("Packaging movements", "/m/packhouse.packagingmovement/"), ("Harvest & pack", "/harvest/pack/")]),
+     "order_import": P("Import orders", "Create many orders from an Excel sheet.",
+         ["Download the template and fill one row per line (Week + Day, or a date).", "Upload and check every order and error.", "Click Import."],
+         [("Grade", "Must match a grade name in the system; leave it empty only if there is one grade."), ("Price", "Empty = from the price list.")],
+@@ -151,6 +181,7 @@ PAGE_PERMS = {"trace": "packhouse.view_box", "order_new": "sales.add_order", "or
+               "deliveries": "sales.view_order", "schedule": "sales.view_order", "forecast": "production.view_planting", "grade_mix": "farm.view_variety",
+               "surplus": "packhouse.view_surplus", "labels": "packhouse.view_box", "labels_print": "packhouse.view_box", "harvest_board": "production.view_harvest",
+               "harvest_pack": "production.add_harvest", "harvest_pack_existing": "packhouse.add_receiving", "order_import": "sales.add_order",
++              "lighting": "production.view_lightingschedule", "packaging": "packhouse.view_packagingmaterial",
+               "price_lists": "sales.view_pricelist", "price_list_new": "sales.add_pricelist", "price_list_edit": "sales.change_pricelist",
+               "price_check": "sales.view_pricelist", "standing_orders": "sales.view_standingorder", "standing_order_new": "sales.add_standingorder",
+               "standing_order_edit": "sales.change_standingorder", "report_builder": "reports.add_savedreport", "report_builder_edit": "reports.add_savedreport"}
+diff --git a/erp/planning.py b/erp/planning.py
+index 10e4ecc..3dcd8cc 100644
+--- a/erp/planning.py
++++ b/erp/planning.py
+@@ -18,6 +18,7 @@ LAYERS = [
+     ("forecast", "Harvest forecast (per week)", "production.view_harvestforecast", "#5c8a2e"),
+     ("plantings", "Planting and first harvest", "production.view_planting", "#a8660b"),
+     ("treatments", "Treatments and pre-harvest intervals", "production.view_croptreatment", "#9b1c1c"),
++    ("lighting", "Lights on / off", "production.view_lightingschedule", "#c99a06"),
+ ]
+ 
+ def build_calendar(u, start, n, on, variety=""):
+@@ -81,6 +82,18 @@ def build_calendar(u, start, n, on, variety=""):
+             if t.pre_harvest_interval_days and start <= t.safe_from <= end:
+                 add(t.safe_from, "treatments", f"Safe to harvest {t.planting.code}", "", f"after {t.product or t.get_kind_display()}")
+ 
++    if "lighting" in on:
++        from production.lighting import nights
++        per = nights(start, end)
++        for d, lit in per.items():
++            if variety: lit = [x for x in lit if x.planting_id and str(x.planting.variety_id) == str(variety)]
++            for x in lit:
++                if x.start_date == d: add(d, "lighting", f"Lights start: {x.where}", f"/lighting/?day={d.isoformat()}", x.times)
++                if x.end_date == d: add(d, "lighting", f"Last night of lights: {x.where}", f"/lighting/?day={d.isoformat()}", x.times)
++            if lit:
++                add(d, "lighting", f"Lights on in {len(lit)} place{'s' if len(lit) != 1 else ''}", f"/lighting/?day={d.isoformat()}",
++                    ", ".join(f"{x.block} {x.lights_on:%H:%M}–{x.lights_off:%H:%M}" for x in lit))
++
+     weeks = [start + timedelta(weeks=i) for i in range(n)]
+     summary = {}
+     if "forecast" in on or "deliveries" in on:
+diff --git a/erp/sop.py b/erp/sop.py
+index ca7f787..454dd9c 100644
+--- a/erp/sop.py
++++ b/erp/sop.py
+@@ -5,7 +5,7 @@ from datetime import date
+ from django.conf import settings
+ from farm.utils import week_day
+ 
+-VERSION = "1.5"
++VERSION = "1.6"
+ 
+ # key, title, permissions (any one shows the section), lead, diagram, parts: [(subtitle, [steps], note)]
+ SECTIONS = [
+@@ -66,6 +66,19 @@ SECTIONS = [
+             "Export the forecast (by grade, by planting, accuracy) for the sales meeting."],
+          "Record every harvest batch and grading: the learned grade mix, the reject rate and the accuracy all come from them."),
+     ]),
++    ("lighting", "SOP 2c: Lighting (lights on and off)", ["production.view_lightingschedule"],
++     "Growers set when the lights go on and off for a block, or for one planting's beds, and from which day until which day.", None, [
++        ("Set a schedule (Production → Lighting schedules, or “Lights” on a planting)", [
++            "Choose the planting (its block fills in), or the block for the whole house.",
++            "Set Lights on and Lights off. An off time earlier than the on time means the next morning, e.g. 22:00 to 02:00.",
++            "Set From (first day the lights come on; empty = today) and Until (last day; empty = no end yet).",
++            "Save. A schedule that overlaps another one for the same place is refused."], ""),
++        ("Every evening (Production → Lighting plan)", [
++            "Open today: the plan lists every place to light tonight with its on and off times.",
++            "Check “Starting and stopping” for first and last nights in the next two weeks.",
++            "Print it for the night shift. To pause a schedule, untick Active; to stop it, set Until."],
++         "Dates are the days the lights come ON. The calendar's “Lights on / off” layer shows the same plan."),
++    ]),
+     ("cold", "SOP 3: Cold store, allocation, labels, shipping", ["packhouse.change_box", "exports.add_shipment"],
+      "A box goes Boxed → Cold room → Allocated → Shipped → Dispatched. Entering the cold store, it goes to the most urgent order that needs it.", None, [
+         ("", ["Into the cold store: Packhouse → Boxes, choose a location, “Move to Cold Room” (or scan with the mobile app).",
+@@ -75,6 +88,19 @@ SECTIONS = [
+               "Ship: create the shipment, assign the boxes, move them to Shipped, print the packing list.",
+               "Every day: Unsold Stock → Cold-store surplus. Boxes older than {max_days} days are sold first."], ""),
+     ]),
++    ("packaging", "SOP 3b: Packaging and buckets", ["packhouse.view_packagingmaterial"],
++     "Flowers go out in quarter, half or full boxes, or in buckets (a wet pack). Packaging stock goes down by itself as packs are made.", None, [
++        ("Set up once (Packhouse → Packaging materials)", [
++            "Add each item: cartons per box size, buckets, sleeves, rubber bands, flower food, labels.",
++            "Say which packs use it (empty = every pack) and how much each box or bucket and each bunch uses.",
++            "Set the reorder level, then do a stock count."], ""),
++        ("Day to day (Packhouse → Packaging stock)", [
++            "Record each delivery (Delivery in) and buckets coming back from customers (Returned).",
++            "Pack in buckets by choosing Bucket under “Pack in” on Harvest & pack.",
++            "Record damage or other use; count the stock every week.",
++            "Check Short and Needed for orders, then order more."],
++         "Set “Preferred pack” on each customer so their orders count the right packaging."),
++    ]),
+     ("plan", "SOP 4: Calendar, overview and reports", [],
+      "Check the plan each morning and the reports each week.", None, [
+         ("", ["Overview: read the charts; hover for numbers, “Show as table” for a list.",
+diff --git a/erp/test_lighting_packaging.py b/erp/test_lighting_packaging.py
+new file mode 100644
+index 0000000..0354543
+--- /dev/null
++++ b/erp/test_lighting_packaging.py
+@@ -0,0 +1,95 @@
++"""Lighting schedules (lights on / off with dates), packaging stock and buckets: the pages, forms, calendar, reports and APIs."""
++from datetime import date, time, timedelta
++from io import BytesIO
++from django.contrib.auth.models import Group, User
++from django.core.management import call_command
++from django.test import TestCase
++from openpyxl import load_workbook
++from farm.testing import world
++
++class LightingPages(TestCase):
++    def setUp(self):
++        self.w = world()
++        self.client.force_login(User.objects.create_superuser("boss", password="x"))
++        self.today = date.today()
++
++    def test_grower_sets_lights_on_and_off_with_dates_from_the_form(self):
++        from production.models import LightingSchedule
++        r = self.client.post("/m/production.lightingschedule/new/", {"planting": self.w.planting.pk, "purpose": "NIGHT_BREAK", "lights_on": "22:00",
++                                                                      "lights_off": "02:00", "start_date": self.today.isoformat(),
++                                                                      "end_date": (self.today + timedelta(weeks=4)).isoformat(), "is_active": "on"})
++        self.assertEqual(r.status_code, 302)
++        s = LightingSchedule.objects.get()
++        self.assertEqual((s.block_id, s.lights_on, s.lights_off, s.end_date), (self.w.planting.block_id, time(22), time(2), self.today + timedelta(weeks=4)))
++        page = self.client.get("/m/production.lightingschedule/")
++        self.assertContains(page, "22:00"); self.assertContains(page, "4 h")
++        again = self.client.post("/m/production.lightingschedule/new/", {"planting": self.w.planting.pk, "purpose": "NIGHT_BREAK", "lights_on": "23:00",
++                                                                          "lights_off": "01:00", "is_active": "on"})
++        self.assertContains(again, "overlaps")                                   # refused, form shown again
++        self.assertContains(self.client.get("/m/production.lightingschedule/new/"), 'type="time"')
++
++    def test_lighting_plan_calendar_and_report(self):
++        from production.models import LightingSchedule
++        LightingSchedule.objects.create(planting=self.w.planting, lights_on=time(22), lights_off=time(2), start_date=self.today, end_date=self.today + timedelta(days=6))
++        r = self.client.get(f"/lighting/?day={self.today.isoformat()}")
++        self.assertContains(r, "A-01 · EXP-1"); self.assertContains(r, "next morning"); self.assertContains(r, "First night")
++        for url in ["/lighting/", "/lighting/?wk=10&d=3", f"/lighting/?day={(self.today + timedelta(days=30)).isoformat()}", "/reports/r/lighting_hours/?p=next_4"]:
++            self.assertEqual(self.client.get(url).status_code, 200, url)
++        cal = self.client.get(f"/calendar/?start={self.today.isoformat()}&weeks=2")
++        self.assertContains(cal, "Lights on in 1 place"); self.assertContains(cal, "Last night of lights")
++        self.assertContains(self.client.get("/m/production.planting/"), "Lights")
++        self.assertContains(self.client.get("/"), "with lights on tonight")
++        self.assertContains(self.client.get("/sop/"), "SOP 2c: Lighting")
++
++    def test_lighting_needs_the_permission(self):
++        call_command("seed_roles", verbosity=0)
++        u = User.objects.create_user("sales", password="x"); u.groups.add(Group.objects.get(name="Sales Officer"))
++        self.client.force_login(u)
++        self.assertEqual(self.client.get("/lighting/").status_code, 403)
++        u = User.objects.create_user("grower", password="x"); u.groups.add(Group.objects.get(name="Farm Manager"))
++        self.client.force_login(u)
++        self.assertEqual(self.client.get("/lighting/").status_code, 200)
++        self.assertContains(self.client.get("/m/production.planting/"), "Lighting plan")      # in the Production menu
++
++class PackagingPages(TestCase):
++    def setUp(self):
++        self.w = world()
++        self.client.force_login(User.objects.create_superuser("boss", password="x"))
++
++    def test_packaging_page_movements_and_export(self):
++        from packhouse.models import PackagingMaterial
++        r = self.client.post("/m/packhouse.packagingmaterial/new/?next=/packaging/", {"name": "Procona bucket", "kind": "BUCKET", "unit": "pcs", "pack_type": "BK",
++                                                                                     "per_pack": "1", "per_bunch": "0", "reorder_level": "10", "is_active": "on"})
++        self.assertRedirects(r, "/packaging/", fetch_redirect_response=False)
++        m = PackagingMaterial.objects.get()
++        self.client.post("/m/packhouse.packagingmovement/new/", {"material": m.pk, "kind": "RECEIVED", "quantity": "40", "at": "2026-01-05T08:00"})
++        self.assertEqual(PackagingMaterial.objects.get().stock, 40)
++        page = self.client.get("/packaging/?weeks=4")
++        self.assertContains(page, "Procona bucket"); self.assertContains(page, "1 per bucket")
++        x = self.client.get("/packaging/?export=xlsx")
++        self.assertIn("spreadsheetml", x["Content-Type"]); load_workbook(BytesIO(x.content))
++        self.assertEqual(self.client.get("/reports/r/packaging_use/?p=last_4").status_code, 200)
++        self.assertContains(self.client.get("/"), "packaging items low or short")
++
++    def test_harvest_and_pack_into_buckets(self):
++        from packhouse.models import Box
++        self.assertContains(self.client.get("/harvest/pack/"), ">Bucket<")
++        self.client.post("/harvest/pack/", {"planting": self.w.planting.pk, "harvested_on": date.today().isoformat(), "stems": "500", "pack": "on",
++                                            "grade": [self.w.grade.pk], "grade_stems": ["500"], "box_type": "BK", "bunches_per_box": "8", "stems_per_bunch": "25"})
++        self.assertEqual(set(Box.objects.values_list("box_type", flat=True)), {"BK"})
++        self.assertEqual(Box.objects.count(), 3)                                   # 20 bunches = 8 + 8 + 4
++
++class DesktopEndpoints(TestCase):
++    def setUp(self):
++        self.w = world()
++        User.objects.create_superuser("boss", password="pw")
++        tok = self.client.post("/api/desktop/v1/auth/login/", {"username": "boss", "password": "pw"}, content_type="application/json").json()["token"]
++        self.h = {"HTTP_AUTHORIZATION": f"Token {tok}"}
++
++    def test_lighting_packaging_and_box_types(self):
++        from production.models import LightingSchedule
++        LightingSchedule.objects.create(planting=self.w.planting, lights_on=time(22), lights_off=time(2), start_date=date.today())
++        day = self.client.get("/api/desktop/v1/lighting/day/", **self.h).json()
++        self.assertEqual((len(day["strip"]), day["rows"][0]["planting"], day["rows"][0]["next_morning"]), (7, "EXP-1", True))
++        self.assertEqual(self.client.get("/api/desktop/v1/packaging/", {"weeks": 4}, **self.h).status_code, 200)
++        self.assertIn("BK", [t["id"] for t in self.client.get("/api/desktop/v1/lookups/", **self.h).json()["box_types"]])
+diff --git a/erp/urls.py b/erp/urls.py
+index fbfab59..db31e0e 100644
+--- a/erp/urls.py
++++ b/erp/urls.py
+@@ -2,7 +2,7 @@ from django.contrib import admin
+ from django.contrib.auth import views as auth
+ from django.urls import include, path
+ from reports import views as reports
+-from . import api, desktop_api, forecast_views, harvest_views, history_views, import_views, mobile_api, planning, sales_views, sop_views, views
++from . import api, desktop_api, forecast_views, harvest_views, history_views, import_views, lighting_views, mobile_api, packaging_views, planning, sales_views, sop_views, views
+ 
+ urlpatterns = [
+     path("api/mobile/v1/", include(mobile_api.urls)),
+@@ -62,6 +62,8 @@ urlpatterns = [
+     path("harvest/", harvest_views.board, name="harvest_board"),
+     path("harvest/pack/", harvest_views.pack, name="harvest_pack"),
+     path("harvest/<int:pk>/pack/", harvest_views.pack, name="harvest_pack_existing"),
++    path("lighting/", lighting_views.plan, name="lighting"),
++    path("packaging/", packaging_views.overview, name="packaging"),
+     path("orders/import/", import_views.import_orders, name="order_import"),
+     path("orders/import/template/", import_views.template, name="order_import_template"),
+     path("price-lists/", sales_views.price_lists, name="price_lists"),
+diff --git a/erp/views.py b/erp/views.py
+index 3fc535c..ddb84fe 100644
+--- a/erp/views.py
++++ b/erp/views.py
+@@ -21,9 +21,9 @@ from .excel import workbook_response
+ 
+ MODULES = {
+     "Farm": ["farm.site", "farm.farm", "farm.block", "farm.plantspecies", "farm.variety", "farm.grade", "farm.rejectreason"],
+-    "Production": ["production.planting", "production.croptreatment", "production.harvestforecast"],
++    "Production": ["production.planting", "production.croptreatment", "production.harvestforecast", "production.lightingschedule"],
+     "Harvest": ["production.harvest"],
+-    "Packhouse": ["packhouse.receiving", "packhouse.grading", "packhouse.box", "packhouse.boxevent"],
++    "Packhouse": ["packhouse.receiving", "packhouse.grading", "packhouse.box", "packhouse.boxevent", "packhouse.packagingmaterial", "packhouse.packagingmovement"],
+     "Cold Store": ["coldstore.coldroom", "coldstore.storagelocation", "coldstore.temperaturereading"],
+     "Sales & Orders": ["sales.customer", "sales.order", "sales.pricelist", "sales.standingorder"],
+     "Export & Shipment": ["exports.shipment"],
+@@ -44,11 +44,14 @@ HELP = {
+     "production.planting": "A planting is one planting of a variety in a block. Enter the plants exactly as planted (no buffer is added). The system predicts when the harvest starts, how many stems it gives each week, the rejects and the stems per grade.",
+     "production.croptreatment": "Record sprays, fertigation and other treatments. The pre-harvest interval blocks harvests until it has passed.",
+     "production.harvestforecast": "The cultivation schedule: expected stems per planting per week. Rows are generated from plantings. Edit a row to override it; it then stays as you set it.",
++    "production.lightingschedule": "When the lights go on and off each night, for a whole block or one planting's beds, and from which day until which day. Leave “Until” empty to keep the lights going. The Lighting plan shows what to switch on each night.",
+     "production.harvest": "Harvest batches: each record is one cut of a planting on one day, with its own batch code. Plantings are cut every N days. Use Harvest & pack to grade and box in the same step, or leave packing to the packhouse.",
+     "packhouse.receiving": "Stems arriving from the field. Record how many were received and how many rejected, with the reason.",
+     "packhouse.grading": "How received stems were sorted into grades.",
+     "packhouse.box": "Every packed box. A box moves Boxed, Cold room, Allocated, Shipped, Dispatched. Boxes entering the cold store are given to waiting orders automatically. Use Label to print the box label.",
+     "packhouse.boxevent": "Read-only history of every box movement: who, when and how many stems.",
++    "packhouse.packagingmaterial": "Boxes, buckets, sleeves, rubber bands, flower food and labels. Say how much each box or bucket and each bunch uses; stock then goes down by itself as packs are made. Packaging stock shows what is low and what the coming orders need.",
++    "packhouse.packagingmovement": "Packaging coming in (deliveries, buckets returned), going out other than by packing (damaged, used elsewhere), and stock counts. A stock count sets the stock to what you counted.",
+     "coldstore.coldroom": "Cold rooms with a target temperature range and a capacity. Readings outside the range show as alerts on the front page.",
+     "coldstore.storagelocation": "Racks and bays inside a cold room, each with a box capacity. A box needs a location when it enters the cold store.",
+     "coldstore.temperaturereading": "Log room temperature and humidity. Out-of-range readings are flagged.",
+@@ -70,6 +73,9 @@ HINTS = {
+     "production.planting.stage": "Retired plantings drop out of the forecast.",
+     "production.planting.harvest_interval_days": "Cut this planting every N days. Leave empty to use the variety's setting.",
+     "production.harvest.stems": "Total stems cut.",
++    "production.lightingschedule.lights_on": "The time the lights switch on, e.g. 22:00.",
++    "packhouse.packagingmaterial.per_pack": "How many each box or bucket uses, e.g. 1 carton, 1 label, 2 straps.",
++    "packhouse.packagingmaterial.per_bunch": "How many each bunch uses, e.g. 1 sleeve, 2 rubber bands, 1 flower-food sachet.",
+     "production.harvestforecast.week_start": "Any date in the week; it is stored as the Monday.",
+     "sales.customer.packing_notes": "Printed on order confirmations.",
+     "sales.customer.payment_terms_days": "Days after delivery that payment is due.",
+@@ -123,10 +129,13 @@ def nav(request):
+     for title, labels in MODULES.items():
+         if title == "Administration": continue                     # the full log is under Account; each module has its own History
+         items = [(CUSTOM[l][0] if l in CUSTOM else f"/m/{l}/", apps.get_model(l)._meta.verbose_name_plural.title()) for l in labels if u.has_perm(_perm(l, "view"))]
++        if title == "Production" and u.has_perm("production.view_lightingschedule"):
++            items = [("/lighting/", "Lighting plan")] + items
+         if title == "Production" and u.has_perm("production.view_planting"):
+             items = [("/forecast/", "Forecast (by grade)"), ("/forecast/?view=accuracy", "Forecast accuracy")] + ([("/forecast/grade-mix/", "Grade mix & reject rates")] if u.has_perm("farm.view_variety") else []) + items
+         if title == "Harvest" and u.has_perm("production.view_harvest"):
+             items = [("/harvest/", "Harvest board")] + ([("/harvest/pack/", "Harvest & pack")] if u.has_perm("production.add_harvest") else []) + items
++        if title == "Packhouse" and u.has_perm("packhouse.view_packagingmaterial"): items.insert(0, ("/packaging/", "Packaging stock"))
+         if title == "Packhouse" and u.has_perm("packhouse.view_box"): items.insert(0, ("/labels/", "Box labels"))
+         if title == "Sales & Orders":
+             pre = []
+@@ -178,6 +187,14 @@ def dashboard(request):
+         sp = Box.objects.filter(status="COLD_ROOM", order__isnull=True)
+         ctx["surplus_boxes"] = sp.count()
+     if u.has_perm("coldstore.view_coldroom"): ctx["rooms"] = overview()
++    if u.has_perm("packhouse.view_packagingmaterial"):
++        from packhouse.models import PackagingMaterial
++        from packhouse.packaging import alerts
++        if PackagingMaterial.objects.filter(is_active=True).exists(): ctx["packaging_alerts"] = len(alerts())
++    if u.has_perm("production.view_lightingschedule"):
++        from production.lighting import plan_for_day
++        from production.models import LightingSchedule
++        if LightingSchedule.objects.filter(is_active=True).exists(): ctx["lights_tonight"] = len(plan_for_day(date.today()))
+     if u.has_perm("sales.view_order"):
+         ctx["orders"] = list(Order.objects.exclude(status__in=["SHIPPED", "CANCELLED"]).select_related("customer").order_by(F("requested_delivery").asc(nulls_last=True), "week_start")[:6])
+     from erp.charts import dashboard_charts
+@@ -245,6 +262,7 @@ def model_form(request, label, pk=None):
+     for f in form.fields.values():
+         if isinstance(f, forms.DateField): f.widget = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
+         if isinstance(f, forms.DateTimeField): f.widget = forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M")
++        if isinstance(f, forms.TimeField): f.widget = forms.TimeInput(attrs={"type": "time"}, format="%H:%M")
+     _recommend(m, form)
+     for name, f in form.fields.items():
+         if not f.help_text and f"{label}.{name}" in HINTS: f.help_text = HINTS[f"{label}.{name}"]
+diff --git a/farm/management/commands/seed_demo.py b/farm/management/commands/seed_demo.py
+index c6800cf..50c73c1 100644
+--- a/farm/management/commands/seed_demo.py
++++ b/farm/management/commands/seed_demo.py
+@@ -1,5 +1,5 @@
+ import random
+-from datetime import date, timedelta
++from datetime import date, time, timedelta
+ from decimal import Decimal as D
+ from django.contrib.auth.models import Group, User
+ from django.core.management import call_command
+@@ -10,8 +10,8 @@ from exports.models import Shipment
+ from farm.models import *
+ from farm.utils import monday
+ from production.models import HarvestForecast
+-from packhouse.models import Box, Grading, Receiving
+-from production.models import CropTreatment, Harvest, Planting
++from packhouse.models import Box, Grading, PackagingMaterial, PackagingMovement, Receiving
++from production.models import CropTreatment, Harvest, LightingSchedule, Planting
+ from sales.models import Customer, Order, OrderLine
+ 
+ class Command(BaseCommand):
+@@ -66,4 +66,16 @@ class Command(BaseCommand):
+             o2 = Order.objects.create(customer=c2, status="CONFIRMED", customer_po="SR-4471", destination="LHR", requested_delivery=date.today() + timedelta(days=1), created_by=me)
+             OrderLine.objects.create(order=o2, variety=vs["Pink Floyd"], grade=gr["Grade A"], stem_length_cm=60, boxes_ordered=3, bunches_per_box=10, stems_per_bunch=25, price_per_stem=D("0.27"))
+             Shipment.objects.create(customer=c, destination="AMS", airline="KLM Cargo", flight_no="KL564", awb="074-55510021", etd=timezone.now() + timedelta(days=3))
++        for name, kind, pack, per_pack, per_bunch, reorder, counted in [
++                ("Half box carton", "BOX", "HB", 1, 0, 200, 600), ("Full box carton", "BOX", "FB", 1, 0, 100, 150), ("Procona bucket", "BUCKET", "BK", 1, 0, 50, 120),
++                ("Printed sleeve 60 cm", "SLEEVE", "", 0, 1, 2000, 9000), ("Rubber band", "BAND", "", 0, 2, 4000, 20000),
++                ("Flower food sachet", "FOOD", "", 0, 1, 2000, 6000), ("Box label", "LABEL", "", 1, 0, 300, 1000)]:
++            m, new = PackagingMaterial.objects.get_or_create(name=name, defaults={"kind": kind, "pack_type": pack, "per_pack": per_pack, "per_bunch": per_bunch, "reorder_level": reorder})
++            if new: PackagingMovement.objects.create(material=m, kind="COUNT", quantity=counted, reference="Opening count", recorded_by=me)
++        pf = Planting.objects.filter(code="PIN-0326-03").first()
++        if pf: LightingSchedule.objects.get_or_create(planting=pf, block=pf.block, defaults={"purpose": "NIGHT_BREAK", "lights_on": time(22), "lights_off": time(2),
++                                                     "start_date": date.today() - timedelta(days=3), "end_date": date.today() + timedelta(weeks=4), "created_by": me})
++        b2 = Block.objects.filter(code="A-02").first()
++        if b2: LightingSchedule.objects.get_or_create(block=b2, planting=None, defaults={"purpose": "SUPPLEMENT", "lights_on": time(18), "lights_off": time(21, 30),
++                                                     "start_date": date.today() + timedelta(days=2), "created_by": me})
+         self.stdout.write("Demo data loaded.")
+diff --git a/farm/templatetags/flora.py b/farm/templatetags/flora.py
+index fdf6999..edf85e7 100644
+--- a/farm/templatetags/flora.py
++++ b/farm/templatetags/flora.py
+@@ -5,9 +5,9 @@ Day 1 = Monday ... Day 7 = Sunday.
+   {{ d|dayno }}        -> Day 2
+   {{ d|weekno }}       -> Week 45
+   {{ dt|wkday_time }}  -> Week 45 · Day 2 · 14:30
+-  {{ value|cell }}     -> a list cell: dates as week/day, everything else as is
++  {{ value|cell }}     -> a list cell: dates as week/day, times as 22:00, everything else as is
+ """
+-from datetime import date, datetime
++from datetime import date, datetime, time
+ from django import template
+ from django.utils import timezone
+ from farm import utils
+@@ -41,6 +41,7 @@ def wkday_time(d):
+ def cell(v):
+     if isinstance(v, datetime): return wkday_time(v)
+     if isinstance(v, date): return utils.week_day(v)
++    if isinstance(v, time): return f"{v:%H:%M}"
+     return v
+ 
+ @register.filter
+diff --git a/packhouse/admin.py b/packhouse/admin.py
+index 7eb3227..7233a9c 100644
+--- a/packhouse/admin.py
++++ b/packhouse/admin.py
+@@ -15,3 +15,14 @@ class BoxEventAdmin(admin.ModelAdmin):
+     def has_change_permission(self, request, obj=None): return False
+ 
+ admin.site.register([m.Receiving, m.Grading])
++
++@admin.register(m.PackagingMaterial)
++class PackagingMaterialAdmin(admin.ModelAdmin):
++    list_display = ("name", "kind", "pack_type", "per_pack", "per_bunch", "reorder_level", "is_active")
++    list_filter = ("kind", "pack_type", "is_active")
++    search_fields = ("name",)
++
++@admin.register(m.PackagingMovement)
++class PackagingMovementAdmin(admin.ModelAdmin):
++    list_display = ("at", "material", "kind", "quantity", "reference", "recorded_by")
++    list_filter = ("kind", "material")
+diff --git a/packhouse/migrations/0006_packaging_and_buckets.py b/packhouse/migrations/0006_packaging_and_buckets.py
+new file mode 100644
+index 0000000..21bda49
+--- /dev/null
++++ b/packhouse/migrations/0006_packaging_and_buckets.py
+@@ -0,0 +1,54 @@
++import django.core.validators
++import django.db.models.deletion
++import django.utils.timezone
++from django.conf import settings
++from django.db import migrations, models
++
++PACKS = [("QB", "Quarter box"), ("HB", "Half box"), ("FB", "Full box"), ("BK", "Bucket")]
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ("packhouse", "0005_receiving_client_ref"),
++        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
++    ]
++
++    operations = [
++        migrations.AlterField(
++            model_name="box",
++            name="box_type",
++            field=models.CharField(choices=PACKS, default="HB", max_length=2),
++        ),
++        migrations.CreateModel(
++            name="PackagingMaterial",
++            fields=[
++                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
++                ("name", models.CharField(max_length=80, unique=True)),
++                ("kind", models.CharField(choices=[("BOX", "Box / carton"), ("BUCKET", "Bucket"), ("SLEEVE", "Sleeve"), ("BAND", "Rubber band / tie"), ("FOOD", "Flower food"), ("LABEL", "Label / sticker"), ("OTHER", "Other")], default="BOX", max_length=8)),
++                ("unit", models.CharField(default="pcs", help_text="pcs, rolls, sachets …", max_length=20)),
++                ("pack_type", models.CharField(blank=True, choices=PACKS, help_text="Which packs use it. Empty = every box and bucket.", max_length=2, verbose_name="Used for")),
++                ("per_pack", models.DecimalField(decimal_places=2, default=0, max_digits=7, validators=[django.core.validators.MinValueValidator(0)], verbose_name="Used per box / bucket")),
++                ("per_bunch", models.DecimalField(decimal_places=2, default=0, max_digits=7, validators=[django.core.validators.MinValueValidator(0)], verbose_name="Used per bunch")),
++                ("reorder_level", models.PositiveIntegerField(default=0, verbose_name="Reorder when below")),
++                ("is_active", models.BooleanField(default=True, verbose_name="In use")),
++                ("notes", models.TextField(blank=True)),
++                ("created_at", models.DateTimeField(auto_now_add=True)),
++            ],
++            options={"ordering": ["kind", "name"]},
++        ),
++        migrations.CreateModel(
++            name="PackagingMovement",
++            fields=[
++                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
++                ("kind", models.CharField(choices=[("RECEIVED", "Received (delivery in)"), ("RETURNED", "Returned (e.g. buckets back)"), ("USED", "Used, not for packing"), ("WRITTEN_OFF", "Damaged / written off"), ("COUNT", "Stock count")], default="RECEIVED", max_length=12)),
++                ("quantity", models.PositiveIntegerField(help_text="For a stock count: the number you counted.")),
++                ("at", models.DateTimeField(default=django.utils.timezone.now, verbose_name="When")),
++                ("reference", models.CharField(blank=True, max_length=80, verbose_name="Supplier / delivery note / customer")),
++                ("notes", models.CharField(blank=True, max_length=200)),
++                ("material", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="movements", to="packhouse.packagingmaterial")),
++                ("recorded_by", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to=settings.AUTH_USER_MODEL)),
++            ],
++            options={"ordering": ["-at", "-pk"], "verbose_name": "packaging stock movement"},
++        ),
++    ]
+diff --git a/packhouse/models.py b/packhouse/models.py
+index 385c157..f9572b3 100644
+--- a/packhouse/models.py
++++ b/packhouse/models.py
+@@ -1,6 +1,8 @@
+ from datetime import timedelta
++from decimal import Decimal
+ from django.conf import settings
+ from django.core.exceptions import ValidationError
++from django.core.validators import MinValueValidator
+ from django.db import models
+ from django.utils import timezone
+ from audit.context import audit_ctx
+@@ -27,7 +29,7 @@ class Grading(models.Model):
+ class Box(models.Model):
+     PREFIX = "BX"
+     STATES = [(s, s.replace("_", " ").title()) for s in ORDER + ["WRITTEN_OFF"]]
+-    TYPES = [("QB", "Quarter box"), ("HB", "Half box"), ("FB", "Full box")]
++    TYPES = [("QB", "Quarter box"), ("HB", "Half box"), ("FB", "Full box"), ("BK", "Bucket")]   # a bucket is a wet pack of bunches standing in water
+     LIST = ["code", "grading", "box_type", "bunches", "status", "location", "order", "shipment", "label_status"]
+     code = models.CharField(max_length=20, unique=True, blank=True)
+     grading = models.ForeignKey(Grading, on_delete=models.PROTECT, related_name="boxes")
+@@ -146,3 +148,64 @@ class BoxEvent(models.Model):
+     def __str__(self): return f"{self.box} → {self.status}"
+ 
+ Box.SECTIONS = [("Contents", ["grading", "box_type", "bunches", "stems_per_bunch"]), ("Where it is", ["location", "order", "order_line", "shipment"])]
++
++# ---------------- packaging ----------------
++class PackagingMaterial(models.Model):
++    """Something the packhouse packs with: cartons, buckets, sleeves, rubber bands, flower food, labels.
++    Stock = the last stock count + what came in since − what went out since − what the boxes and buckets packed since used.
++    Use by packing is worked out from the packs themselves (per box or bucket, and per bunch), so nobody has to book it."""
++    KINDS = [("BOX", "Box / carton"), ("BUCKET", "Bucket"), ("SLEEVE", "Sleeve"), ("BAND", "Rubber band / tie"), ("FOOD", "Flower food"),
++             ("LABEL", "Label / sticker"), ("OTHER", "Other")]
++    LIST = ["name", "kind", "used_for", "use_rate", "stock", "reorder_level", "stock_status"]
++    name = models.CharField(max_length=80, unique=True)
++    kind = models.CharField(max_length=8, choices=KINDS, default="BOX")
++    unit = models.CharField(max_length=20, default="pcs", help_text="pcs, rolls, sachets …")
++    pack_type = models.CharField("Used for", max_length=2, choices=Box.TYPES, blank=True, help_text="Which packs use it. Empty = every box and bucket.")
++    per_pack = models.DecimalField("Used per box / bucket", max_digits=7, decimal_places=2, default=0, validators=[MinValueValidator(0)])
++    per_bunch = models.DecimalField("Used per bunch", max_digits=7, decimal_places=2, default=0, validators=[MinValueValidator(0)])
++    reorder_level = models.PositiveIntegerField("Reorder when below", default=0)
++    is_active = models.BooleanField("In use", default=True)
++    notes = models.TextField(blank=True)
++    created_at = models.DateTimeField(auto_now_add=True)
++    class Meta:
++        ordering = ["kind", "name"]
++    @property
++    def used_for(self): return self.get_pack_type_display() if self.pack_type else "Every box and bucket"
++    @property
++    def use_rate(self):
++        n = lambda d: f"{Decimal(str(d)).normalize():f}"
++        parts = ([f"{n(self.per_pack)} per {'bucket' if self.pack_type == 'BK' else 'pack'}"] if self.per_pack else []) + ([f"{n(self.per_bunch)} per bunch"] if self.per_bunch else [])
++        return " + ".join(parts) or "Not used by packing"
++    @property
++    def stock(self):
++        from .packaging import stock
++        return stock(self)
++    @property
++    def stock_status(self):
++        from .packaging import status
++        return status(self.stock, 0, self.reorder_level)
++    def __str__(self): return self.name
++
++class PackagingMovement(models.Model):
++    """Packaging in or out other than by packing, or a stock count (which sets the stock to what was counted)."""
++    KINDS = [("RECEIVED", "Received (delivery in)"), ("RETURNED", "Returned (e.g. buckets back)"), ("USED", "Used, not for packing"),
++             ("WRITTEN_OFF", "Damaged / written off"), ("COUNT", "Stock count")]
++    SIGN = {"RECEIVED": 1, "RETURNED": 1, "USED": -1, "WRITTEN_OFF": -1, "COUNT": 0}
++    LIST = ["at", "material", "kind", "quantity", "reference", "recorded_by"]
++    material = models.ForeignKey(PackagingMaterial, on_delete=models.PROTECT, related_name="movements")
++    kind = models.CharField(max_length=12, choices=KINDS, default="RECEIVED")
++    quantity = models.PositiveIntegerField(help_text="For a stock count: the number you counted.")
++    at = models.DateTimeField("When", default=timezone.now)
++    reference = models.CharField("Supplier / delivery note / customer", max_length=80, blank=True)
++    notes = models.CharField(max_length=200, blank=True)
++    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
++    class Meta:
++        ordering = ["-at", "-pk"]
++        verbose_name = "packaging stock movement"
++    @property
++    def change(self): return self.SIGN[self.kind] * self.quantity
++    def __str__(self): return f"{self.material} · {self.get_kind_display()} {self.quantity:,}"
++
++PackagingMaterial.SECTIONS = [("What it is", ["name", "kind", "unit", "is_active"]),
++                              ("How packing uses it", ["pack_type", "per_pack", "per_bunch"]), ("Stock", ["reorder_level", "notes"])]
++PackagingMovement.SECTIONS = [("Movement", ["material", "kind", "quantity", "at"]), ("Details", ["reference", "notes"])]
+diff --git a/packhouse/packaging.py b/packhouse/packaging.py
+new file mode 100644
+index 0000000..e7360fa
+--- /dev/null
++++ b/packhouse/packaging.py
+@@ -0,0 +1,86 @@
++"""Packaging stock, and the packaging the coming orders still need.
++
++Stock = the last stock count (or nothing, from when the material was added) + deliveries and returns since − damage and other use
++since − what the boxes and buckets packed since used. Use by packing comes from the packs themselves: per box or bucket of the
++material's pack type (or every pack when none is set) and per bunch in them, at the material's current rates, rounded up."""
++from collections import defaultdict
++from datetime import date, timedelta
++from decimal import ROUND_CEILING, Decimal
++from django.db.models import Count, Q, Sum
++
++def _up(x): return int(Decimal(x).to_integral_value(rounding=ROUND_CEILING))
++
++def need_for(material, packs, bunches):
++    """Units of a material for `packs` packs holding `bunches` bunches."""
++    return _up(Decimal(str(material.per_pack)) * packs + Decimal(str(material.per_bunch)) * bunches)
++
++def _packs(material, **filters):
++    """(packs, bunches) made with the filters, for the material's pack type (or all packs)."""
++    from .models import Box
++    qs = Box.objects.filter(**filters)
++    if material.pack_type: qs = qs.filter(box_type=material.pack_type)
++    a = qs.aggregate(n=Count("pk"), b=Sum("bunches"))
++    return a["n"] or 0, a["b"] or 0
++
++def used_since(material, since):
++    """Units used by the packs made after `since` (a datetime)."""
++    return need_for(material, *_packs(material, created_at__gt=since))
++
++def used_between(material, start, end):
++    """Units used by the packs made from day `start` to day `end` (both included)."""
++    return need_for(material, *_packs(material, created_at__date__range=(start, end)))
++
++def stock(material):
++    """Stock on hand now."""
++    moves = list(material.movements.order_by("at", "pk"))
++    counts = [m for m in moves if m.kind == "COUNT"]
++    if not counts:
++        return sum(m.change for m in moves) - used_since(material, material.created_at)
++    last = counts[-1]
++    after = [m for m in moves if m.kind != "COUNT" and (m.at, m.pk) > (last.at, last.pk)]
++    return last.quantity + sum(m.change for m in after) - used_since(material, last.at)
++
++def open_packs(start, end):
++    """Packs still to make for orders delivering from start to end: {pack type: [packs, bunches]}.
++    Each order line still needs its boxes ordered − boxes already allocated, packed in the customer's preferred pack (box size or bucket).
++    Draft orders count, as they do against the forecast."""
++    from farm.utils import monday
++    from sales.models import OrderLine
++    out = defaultdict(lambda: [0, 0])
++    qs = (OrderLine.objects.filter(order__status__in=["DRAFT", "CONFIRMED"])
++          .filter(Q(order__requested_delivery__range=(start, end)) | Q(order__requested_delivery__isnull=True, order__week_start__range=(monday(start), end)))
++          .select_related("order__customer").annotate(done=Count("allocated_boxes")))
++    for l in qs:
++        left = max(l.boxes_ordered - l.done, 0)
++        if left:
++            t = out[l.order.customer.preferred_box_type or "HB"]
++            t[0] += left; t[1] += left * l.bunches_per_box
++    return dict(out)
++
++def needed(material, packs):
++    """Units of a material that the open packs need."""
++    n = b = 0
++    for t, (p, bn) in packs.items():
++        if not material.pack_type or material.pack_type == t: n += p; b += bn
++    return need_for(material, n, b)
++
++def status(st, need, reorder):
++    return "Out" if st <= 0 else "Short" if need > st else "Low" if st < reorder else "OK"
++
++def overview(weeks=2, today=None):
++    """Rows for the Packaging stock page: stock, use in the last 7 days, days it lasts, what the orders in the next `weeks` need."""
++    from .models import PackagingMaterial
++    today = today or date.today()
++    end = today + timedelta(days=7 * weeks - 1)
++    packs = open_packs(today, end)
++    rows = []
++    for m in PackagingMaterial.objects.filter(is_active=True):
++        st, used7, need = stock(m), used_between(m, today - timedelta(days=6), today), needed(m, packs)
++        rows.append({"m": m, "stock": st, "used7": used7, "days_left": int(st * 7 / used7) if used7 and st > 0 else None,
++                     "need": need, "short": max(need - max(st, 0), 0), "status": status(st, need, m.reorder_level)})
++    return rows, packs, end
++
++def alerts():
++    """Materials in use that are out, short for the next 2 weeks of orders, or below their reorder level."""
++    rows, _, _ = overview()
++    return [r for r in rows if r["status"] != "OK"]
+diff --git a/packhouse/tests.py b/packhouse/tests.py
+index dcd5984..50c548a 100644
+--- a/packhouse/tests.py
++++ b/packhouse/tests.py
+@@ -59,3 +59,54 @@ class Arrival(TestCase):
+         b.write_off(self.w.user, "Botrytis found")
+         self.soon.refresh_from_db()
+         self.assertEqual((b.status, b.order_id, self.soon.status), ("WRITTEN_OFF", None, "CONFIRMED"))
++
++class Packaging(TestCase):
++    """Packaging stock goes down by itself as boxes and buckets are packed; counts reset it; orders say what is still needed."""
++    def setUp(self):
++        self.w = world()
++
++    def material(self, **kw):
++        from packhouse.models import PackagingMaterial
++        return PackagingMaterial.objects.create(**{"name": "Half box carton", "kind": "BOX", "pack_type": "HB", "per_pack": 1, **kw})
++
++    def ago(self, **kw):
++        from django.utils import timezone
++        return timezone.now() - timedelta(**kw)
++
++    def test_packing_uses_stock_and_a_count_resets_it(self):
++        from packhouse.models import Box, Grading, PackagingMaterial, PackagingMovement
++        carton = self.material()
++        sleeve = self.material(name="Sleeve", kind="SLEEVE", pack_type="", per_pack=0, per_bunch=1)
++        bucket = self.material(name="Procona bucket", kind="BUCKET", pack_type="BK")
++        PackagingMaterial.objects.update(created_at=self.ago(hours=3))
++        for m, n in ((carton, 100), (sleeve, 500), (bucket, 20)): PackagingMovement.objects.create(material=m, kind="RECEIVED", quantity=n, at=self.ago(hours=2))
++        self.w.box(); self.w.box()                                                     # two half boxes of 10 bunches
++        Box.objects.create(grading=Grading.objects.first(), box_type="BK", bunches=8, stems_per_bunch=25)
++        Box.objects.update(created_at=self.ago(hours=1))
++        stock = lambda m: PackagingMaterial.objects.get(pk=m.pk).stock
++        self.assertEqual((stock(carton), stock(sleeve), stock(bucket)), (98, 472, 19))
++        PackagingMovement.objects.create(material=carton, kind="COUNT", quantity=90, at=self.ago(minutes=30))
++        self.w.box()                                                                   # packed after the count
++        PackagingMovement.objects.create(material=carton, kind="RECEIVED", quantity=10)
++        PackagingMovement.objects.create(material=carton, kind="WRITTEN_OFF", quantity=4)
++        self.assertEqual(stock(carton), 90 - 1 + 10 - 4)
++        self.assertEqual(PackagingMaterial.objects.get(pk=sleeve.pk).use_rate, "1 per bunch")
++
++    def test_orders_say_what_packaging_is_still_needed(self):
++        from packhouse.packaging import needed, open_packs, overview
++        from sales.models import Customer
++        carton, bucket = self.material(), self.material(name="Procona bucket", kind="BUCKET", pack_type="BK")
++        band = self.material(name="Rubber band", kind="BAND", pack_type="", per_pack=0, per_bunch=2)
++        line = lambda n: [{"variety": self.w.variety.pk, "grade": self.w.grade.pk, "boxes": n, "price_per_stem": 0.3}]
++        save_order(self.w.user, None, self.w.customer, date.today() + timedelta(days=3), line(4))           # half boxes: the customer default
++        wet = Customer.objects.create(name="Wet pack buyer", preferred_box_type="BK")
++        save_order(self.w.user, None, wet, date.today() + timedelta(days=5), line(2))
++        packs = open_packs(date.today(), date.today() + timedelta(days=13))
++        self.assertEqual(packs, {"HB": [4, 40], "BK": [2, 20]})
++        self.assertEqual((needed(carton, packs), needed(bucket, packs), needed(band, packs)), (4, 2, 120))
++        rows = {r["m"].name: r for r in overview(2)[0]}
++        self.assertEqual((rows["Procona bucket"]["short"], rows["Procona bucket"]["status"]), (2, "Out"))
++
++    def test_buckets_are_a_pack_type(self):
++        from packhouse.models import Box
++        self.assertEqual(dict(Box.TYPES)["BK"], "Bucket")
+diff --git a/production/admin.py b/production/admin.py
+index 4b23abb..3bb1c36 100644
+--- a/production/admin.py
++++ b/production/admin.py
+@@ -22,3 +22,8 @@ class HarvestForecastAdmin(admin.ModelAdmin):
+ class HarvestAdmin(admin.ModelAdmin):
+     list_display = ("planting", "harvested_on", "stems", "recorded_by")
+     date_hierarchy = "harvested_on"
++
++@admin.register(m.LightingSchedule)
++class LightingScheduleAdmin(admin.ModelAdmin):
++    list_display = ("block", "planting", "purpose", "lights_on", "lights_off", "start_date", "end_date", "is_active")
++    list_filter = ("purpose", "is_active", "block")
+diff --git a/production/lighting.py b/production/lighting.py
+new file mode 100644
+index 0000000..a4fcf8f
+--- /dev/null
++++ b/production/lighting.py
+@@ -0,0 +1,129 @@
++"""Lighting schedules: when the lights go on and off, night by night.
++
++A schedule belongs to the day the lights come ON. A window whose off time is earlier than its on time (22:00 to 02:00)
++runs past midnight and goes off the next morning. "From" and "Until" are the first and last days the lights come on;
++with no "Until" the schedule keeps going.
++
++The time maths at the top has no Django imports, so it can be checked on its own."""
++from datetime import datetime, timedelta
++
++DAY = 24 * 60
++
++def minutes(t):
++    """Minutes after midnight for a time."""
++    return t.hour * 60 + t.minute
++
++def span(on, off):
++    """(start, end) in minutes from midnight of the day the lights come on. end > start; past 1440 means the next morning."""
++    a, b = minutes(on), minutes(off)
++    return a, (b + DAY if b <= a else b)
++
++def duration(on, off):
++    """Minutes the lights are on each night."""
++    a, b = span(on, off)
++    return b - a
++
++def hours_label(mins):
++    """'4 h', '4 h 30 min'."""
++    h, m = divmod(int(mins), 60)
++    return f"{h} h" + (f" {m} min" if m else "") if h else f"{m} min"
++
++def crosses_midnight(on, off):
++    return span(on, off)[1] > DAY
++
++def _meets(s1, e1, s2, e2):
++    """Do two runs of days overlap? An end of None means no end."""
++    return (e2 is None or s1 <= e2) and (e1 is None or s2 <= e1)
++
++def clashes(a, b):
++    """True when the lights of two schedules would overlap on some night, including a window that runs past midnight into
++    the other's next night. a and b are (on, off, first_day, last_day_or_None)."""
++    (on1, off1, s1, e1), (on2, off2, s2, e2) = a, b
++    x1, x2 = span(on1, off1)
++    y1, y2 = span(on2, off2)
++    for k in (-1, 0, 1):                       # b's night starts k days after a's night
++        one = timedelta(days=k)
++        if not _meets(s1, e1, s2 - one, (e2 - one) if e2 else None): continue
++        if x1 < y2 + k * DAY and y1 + k * DAY < x2: return True
++    return False
++
++def window(day, on, off):
++    """(on, off) as naive datetimes for the night that starts on `day`."""
++    a, b = span(on, off)
++    base = datetime(day.year, day.month, day.day)
++    return base + timedelta(minutes=a), base + timedelta(minutes=b)
++
++def lit_at(moment, day, on, off):
++    """True when the night starting on `day` has its lights on at `moment` (a naive local datetime)."""
++    start, end = window(day, on, off)
++    return start <= moment < end
++
++# ---------------- plans read from the database ----------------
++def _active(start, end):
++    """Active schedules that light at least one night from start to end."""
++    from django.db.models import Q
++    from .models import LightingSchedule
++    return list(LightingSchedule.objects.filter(is_active=True, start_date__lte=end).filter(Q(end_date__isnull=True) | Q(end_date__gte=start))
++                .select_related("block", "planting__variety").order_by("lights_on", "block__code"))
++
++def nights(start, end, schedules=None):
++    """{day: [schedules lit that night]} for every day from start to end."""
++    qs = _active(start, end) if schedules is None else schedules
++    out, d = {}, start
++    while d <= end:
++        out[d] = [s for s in qs if s.applies_on(d)]
++        d += timedelta(days=1)
++    return out
++
++def row(s, day):
++    """What the lighting plan shows for one schedule on one night."""
++    on_at, off_at = window(day, s.lights_on, s.lights_off)
++    return {"s": s, "on": on_at, "off": off_at, "next_morning": off_at.date() > day, "minutes": s.minutes, "hours": s.hours,
++            "night": (day - s.start_date).days + 1, "first": day == s.start_date, "last": day == s.end_date,
++            "left": (s.end_date - day).days + 1 if s.end_date else None}
++
++def plan_for_day(day):
++    """Every place lit on the night that starts on `day`, earliest first."""
++    return [row(s, day) for s in nights(day, day)[day]]
++
++def on_now(now=None):
++    """Schedules whose lights should be on right now: tonight's, or last night's still running this morning. [(schedule, off datetime)]"""
++    from django.utils import timezone
++    now = now or timezone.localtime().replace(tzinfo=None, second=0, microsecond=0)
++    today = now.date()
++    out = []
++    for d in (today - timedelta(days=1), today):
++        for s in nights(d, d)[d]:
++            if lit_at(now, d, s.lights_on, s.lights_off): out.append((s, window(d, s.lights_on, s.lights_off)[1]))
++    return out
++
++def changes(start, end):
++    """Schedules that start (first night) or stop (last night) from start to end: [(day, 'start' | 'stop', schedule)]."""
++    from django.db.models import Q
++    from .models import LightingSchedule
++    out = []
++    qs = LightingSchedule.objects.filter(is_active=True).filter(Q(start_date__range=(start, end)) | Q(end_date__range=(start, end))).select_related("block", "planting")
++    for s in qs:
++        if start <= s.start_date <= end: out.append((s.start_date, "start", s))
++        if s.end_date and start <= s.end_date <= end: out.append((s.end_date, "stop", s))
++    return sorted(out, key=lambda x: (x[0], x[1] != "start", x[2].lights_on))
++
++def week_strip(day, today):
++    """Day 1-7 of the week of `day`: places lit and total lamp hours each night."""
++    from farm.utils import DAY_NAMES, monday
++    w = monday(day)
++    per = nights(w, w + timedelta(days=6))
++    out = []
++    for i in range(7):
++        d = w + timedelta(days=i)
++        lit = per[d]
++        out.append({"d": d, "n": i + 1, "name": DAY_NAMES[i][:3], "places": len(lit), "hours": hours_label(sum(s.minutes for s in lit)) if lit else "",
++                    "on": d == day, "today": d == today})
++    return out
++
++def hours_in(s, start, end):
++    """Nights lit and minutes of light a schedule gives from start to end (both inclusive)."""
++    a = max(start, s.start_date)
++    b = min(end, s.end_date) if s.end_date else end
++    n = (b - a).days + 1 if s.is_active and a <= b else 0
++    return n, n * s.minutes
+diff --git a/production/migrations/0007_lightingschedule.py b/production/migrations/0007_lightingschedule.py
+new file mode 100644
+index 0000000..fb6d67e
+--- /dev/null
++++ b/production/migrations/0007_lightingschedule.py
+@@ -0,0 +1,33 @@
++import django.db.models.deletion
++from django.conf import settings
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ("farm", "0006_variety_reject_rate"),
++        ("production", "0006_alter_planting_plants_count_and_more"),
++        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
++    ]
++
++    operations = [
++        migrations.CreateModel(
++            name="LightingSchedule",
++            fields=[
++                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
++                ("purpose", models.CharField(choices=[("NIGHT_BREAK", "Night break (keep it vegetative)"), ("LONG_DAY", "Day extension (long day)"), ("SUPPLEMENT", "Extra light for growth"), ("OTHER", "Other")], default="NIGHT_BREAK", max_length=12)),
++                ("lights_on", models.TimeField(verbose_name="Lights on")),
++                ("lights_off", models.TimeField(help_text="A time earlier than Lights on means the next morning, e.g. 22:00 to 02:00.", verbose_name="Lights off")),
++                ("start_date", models.DateField(blank=True, help_text="First day the lights go on. Leave empty to start today.", verbose_name="From")),
++                ("end_date", models.DateField(blank=True, help_text="Last day the lights go on. Leave empty to keep going until you set a day.", null=True, verbose_name="Until")),
++                ("is_active", models.BooleanField(default=True, help_text="Untick to pause the lights without deleting the schedule.", verbose_name="Active")),
++                ("notes", models.TextField(blank=True)),
++                ("created_at", models.DateTimeField(auto_now_add=True)),
++                ("block", models.ForeignKey(blank=True, help_text="Filled in from the planting when you choose one.", on_delete=django.db.models.deletion.CASCADE, related_name="lighting", to="farm.block")),
++                ("created_by", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to=settings.AUTH_USER_MODEL)),
++                ("planting", models.ForeignKey(blank=True, help_text="Light only this planting's beds. Leave empty to light the whole block.", null=True, on_delete=django.db.models.deletion.CASCADE, related_name="lighting", to="production.planting")),
++            ],
++            options={"ordering": ["block__code", "start_date", "lights_on"]},
++        ),
++    ]
+diff --git a/production/models.py b/production/models.py
+index ea4a36b..a2b07f2 100644
+--- a/production/models.py
++++ b/production/models.py
+@@ -1,4 +1,4 @@
+-from datetime import timedelta
++from datetime import date, timedelta
+ from django.conf import settings
+ from django.core.exceptions import ValidationError
+ from django.db import models
+@@ -98,3 +98,90 @@ class HarvestForecast(models.Model):
+ 
+ Planting.SECTIONS = [("Where and what", ["code", "block", "variety", "bed_reference", "plants_required"]), ("Timing", ["planted_on", "expected_first_harvest", "stage", "harvest_interval_days"]),
+                      ("Source and notes", ["propagation_source", "notes"])]
++
++class LightingSchedule(models.Model):
++    """When the lights go on and off each night in a block, or on one planting's beds, optionally only between two dates.
++    The dates are the days the lights come ON: 22:00 to 02:00 from Day 1 means on at 22:00 on Day 1 and off at 02:00 on Day 2."""
++    PURPOSES = [("NIGHT_BREAK", "Night break (keep it vegetative)"), ("LONG_DAY", "Day extension (long day)"),
++                ("SUPPLEMENT", "Extra light for growth"), ("OTHER", "Other")]
++    LIST = ["where", "purpose", "lights_on", "lights_off", "hours", "start_date", "end_date", "status"]
++    planting = models.ForeignKey(Planting, null=True, blank=True, on_delete=models.CASCADE, related_name="lighting",
++                                 help_text="Light only this planting's beds. Leave empty to light the whole block.")
++    block = models.ForeignKey("farm.Block", blank=True, on_delete=models.CASCADE, related_name="lighting",
++                              help_text="Filled in from the planting when you choose one.")
++    purpose = models.CharField(max_length=12, choices=PURPOSES, default="NIGHT_BREAK")
++    lights_on = models.TimeField("Lights on")
++    lights_off = models.TimeField("Lights off", help_text="A time earlier than Lights on means the next morning, e.g. 22:00 to 02:00.")
++    start_date = models.DateField("From", blank=True, help_text="First day the lights go on. Leave empty to start today.")
++    end_date = models.DateField("Until", null=True, blank=True, help_text="Last day the lights go on. Leave empty to keep going until you set a day.")
++    is_active = models.BooleanField("Active", default=True, help_text="Untick to pause the lights without deleting the schedule.")
++    notes = models.TextField(blank=True)
++    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
++    created_at = models.DateTimeField(auto_now_add=True)
++    class Meta:
++        ordering = ["block__code", "start_date", "lights_on"]
++
++    def _fill(self):
++        for f in ("lights_on", "lights_off", "start_date", "end_date"):            # "22:00" or "2026-12-01" given in code or a fixture
++            if isinstance(getattr(self, f), str): setattr(self, f, self._meta.get_field(f).to_python(getattr(self, f)) if getattr(self, f) else None)
++        if self.planting_id and not self.block_id: self.block_id = self.planting.block_id
++        if not self.start_date: self.start_date = date.today()
++
++    def clean(self):
++        from .lighting import clashes
++        self._fill()
++        errors = {}
++        if self.planting_id and self.block_id and self.planting.block_id != self.block_id:
++            errors["planting"] = f"{self.planting} is in block {self.planting.block}, not {self.block}. Leave the block empty and it is filled in for you."
++        if not self.block_id and not self.planting_id: errors["block"] = "Choose the block, or a planting."
++        if self.lights_on is not None and self.lights_on == self.lights_off:
++            errors["lights_off"] = "Lights on and off can't be the same time. For light all day and night use 00:00 to 23:59."
++        if self.end_date and self.start_date and self.end_date < self.start_date:
++            errors["end_date"] = f"“Until” ({week_day(self.end_date)}) is before “From” ({week_day(self.start_date)})."
++        if errors: raise ValidationError(errors)
++        if not self.is_active or self.lights_on is None or self.lights_off is None: return
++        others = LightingSchedule.objects.filter(block_id=self.block_id, planting_id=self.planting_id, is_active=True).exclude(pk=self.pk)
++        me = (self.lights_on, self.lights_off, self.start_date, self.end_date)
++        for o in others:
++            if clashes(me, (o.lights_on, o.lights_off, o.start_date, o.end_date)):
++                raise ValidationError(f"This overlaps another schedule for {o.where}: lights {o.times} {o.dates_label}. "
++                                      "Change the times or the dates, or end or pause the other schedule.")
++
++    def save(self, *a, **kw):
++        self._fill()
++        super().save(*a, **kw)
++
++    def applies_on(self, day):
++        """True when the lights come on on `day`."""
++        return self.is_active and self.start_date <= day and (self.end_date is None or day <= self.end_date)
++    @property
++    def minutes(self):
++        from .lighting import duration
++        return duration(self.lights_on, self.lights_off)
++    @property
++    def hours(self):
++        from .lighting import hours_label
++        return hours_label(self.minutes)
++    @property
++    def times(self):
++        from .lighting import crosses_midnight
++        return f"{self.lights_on:%H:%M}–{self.lights_off:%H:%M}" + (" (next morning)" if crosses_midnight(self.lights_on, self.lights_off) else "")
++    @property
++    def where(self):
++        return f"{self.block} · {self.planting.code}" + (f" (bed {self.planting.bed_reference})" if self.planting.bed_reference else "") if self.planting_id else f"{self.block} (whole block)"
++    @property
++    def dates_label(self):
++        a = f"from {week_day(self.start_date)}" if self.start_date else "from today"
++        return a + (f" until {week_day(self.end_date)}" if self.end_date else ", no end date")
++    @property
++    def status(self):
++        today = date.today()
++        if not self.is_active: return "Paused"
++        if self.start_date and today < self.start_date: return f"Starts {week_day(self.start_date)}"
++        if self.end_date and today > self.end_date: return "Ended"
++        if self.end_date: return f"Running · {(self.end_date - today).days + 1} night{'s' if self.end_date != today else ''} left"
++        return "Running"
++    def __str__(self): return f"Lights {self.where} {self.lights_on:%H:%M}–{self.lights_off:%H:%M}"
++
++LightingSchedule.SECTIONS = [("Where", ["planting", "block", "purpose"]), ("When the lights are on", ["lights_on", "lights_off", "start_date", "end_date", "is_active"]),
++                             ("Notes", ["notes"])]
+diff --git a/production/tests.py b/production/tests.py
+index d7c1e42..4ea94ac 100644
+--- a/production/tests.py
++++ b/production/tests.py
+@@ -1,4 +1,4 @@
+-from datetime import date, timedelta
++from datetime import date, datetime, time, timedelta
+ from django.test import TestCase
+ from farm.testing import world
+ from farm.utils import monday
+@@ -47,3 +47,65 @@ class Forecast(TestCase):
+     def test_retired_plantings_drop_out(self):
+         p = self.planting(); p.stage = "RETIRED"; p.save()
+         self.assertFalse(HarvestForecast.objects.filter(planting=p).exists())
++
++class Lighting(TestCase):
++    """Growers set when the lights go on and off, for a block or one planting's beds, between optional dates."""
++    def setUp(self):
++        self.w = world()
++        self.p, self.today = self.w.planting, date.today()
++
++    def sched(self, **kw):
++        from production.models import LightingSchedule
++        s = LightingSchedule(**{"planting": self.p, "lights_on": time(22), "lights_off": time(2), "start_date": self.today, **kw})
++        s.full_clean(); s.save()
++        return s
++
++    def test_block_comes_from_the_planting_and_from_defaults_to_today(self):
++        s = self.sched(start_date=None)
++        self.assertEqual((s.block_id, s.start_date, s.minutes, s.hours), (self.p.block_id, self.today, 240, "4 h"))
++        self.assertIn("next morning", s.times)
++        self.assertEqual(s.status, "Running")
++
++    def test_lights_past_midnight_go_off_the_next_morning(self):
++        from production import lighting
++        s = self.sched(end_date=self.today + timedelta(days=2))
++        first = lighting.plan_for_day(self.today)[0]
++        self.assertEqual((first["on"].time(), first["off"].date(), first["next_morning"], first["first"]), (time(22), self.today + timedelta(days=1), True, True))
++        self.assertTrue(lighting.plan_for_day(self.today + timedelta(days=2))[0]["last"])
++        self.assertEqual(lighting.plan_for_day(self.today + timedelta(days=3)), [])            # after "Until"
++        self.assertEqual([x.pk for x, _ in lighting.on_now(datetime.combine(self.today + timedelta(days=1), time(1, 30)))], [s.pk])
++        self.assertEqual(lighting.on_now(datetime.combine(self.today, time(12))), [])
++        self.assertEqual(lighting.hours_in(s, self.today - timedelta(days=7), self.today + timedelta(days=7)), (3, 720))
++
++    def test_overlapping_schedules_for_the_same_place_are_refused(self):
++        from django.core.exceptions import ValidationError
++        self.sched(end_date=self.today + timedelta(days=10))
++        with self.assertRaises(ValidationError):                                             # 01:00 is still lit from the night before
++            self.sched(lights_on=time(1), lights_off=time(3), start_date=self.today + timedelta(days=1))
++        self.sched(lights_on=time(18), lights_off=time(21))                                  # same nights, different hours
++        self.sched(start_date=self.today + timedelta(days=11))                               # after the first one ends
++        other = Planting.objects.create(code="EXP-2", block=self.p.block, variety=self.w.variety, planted_on=self.today)
++        self.sched(planting=other)                                                           # other beds in the same block
++
++    def test_wrong_input_is_explained(self):
++        from django.core.exceptions import ValidationError
++        from farm.models import Block
++        b9 = Block.objects.create(farm=self.p.block.farm, code="B-09")
++        for kw in [{"lights_off": time(22)}, {"end_date": self.today - timedelta(days=1)}, {"planting": None}, {"block": b9}]:
++            with self.assertRaises(ValidationError, msg=str(kw)): self.sched(**kw)
++
++    def test_paused_schedules_do_not_light(self):
++        from production import lighting
++        s = self.sched(end_date=self.today + timedelta(days=1))
++        self.assertEqual(s.status, "Running · 2 nights left")
++        s.is_active = False; s.save()
++        self.assertEqual((lighting.plan_for_day(self.today), s.status), ([], "Paused"))
++
++    def test_time_maths(self):
++        from production import lighting as L
++        self.assertEqual(L.span(time(22), time(2)), (1320, 1560))
++        self.assertEqual((L.hours_label(270), L.hours_label(45)), ("4 h 30 min", "45 min"))
++        d = self.today
++        self.assertFalse(L.clashes((time(18), time(21), d, None), (time(21), time(23), d, None)))       # back to back is fine
++        self.assertTrue(L.clashes((time(20), time(23), d, None), (time(22), time(1), d, None)))
++        self.assertFalse(L.clashes((time(22), time(2), d, d), (time(1), time(3), d + timedelta(days=2), None)))   # a night apart
+diff --git a/reports/builtin.py b/reports/builtin.py
+index 36405ff..167da5d 100644
+--- a/reports/builtin.py
++++ b/reports/builtin.py
+@@ -286,6 +286,24 @@ def treatments(q):
+              week_day(t.safe_from), "Not yet" if t.safe_from > today else "Yes", str(t.applied_by or "")] for t in qs]
+     return {"headers": ["Applied", "Block", "Planting", "Variety", "Treatment", "Product", "Dose", "PHI days", "Safe to harvest from", "Safe now", "Applied by"], "rows": rows}
+ 
++@report("lighting_hours", "Lighting hours", "Production", "production.view_lightingschedule",
++        "When the lights are on for each block and planting, the nights lit and the hours of light week by week.", period="next_4")
++def lighting_hours(q):
++    from django.db.models import Q
++    from production.lighting import hours_in
++    from production.models import LightingSchedule
++    qs = (LightingSchedule.objects.filter(is_active=True, start_date__lte=q.end).filter(Q(end_date__isnull=True) | Q(end_date__gte=q.start))
++          .select_related("block", "planting").order_by("block__code", "start_date"))
++    rows = []
++    for s in qs:
++        per = [round(hours_in(s, w, w + timedelta(days=6))[1] / 60, 1) for w in q.weeks]
++        n, m = hours_in(s, q.start, q.end)
++        rows.append([s.where, s.get_purpose_display(), s.times, week_day(s.start_date), week_day(s.end_date) if s.end_date else "No end date", n, *per, round(m / 60, 1)])
++    k = len(q.weeks)
++    return {"headers": ["Where", "Purpose", "Lights", "From", "Until", "Nights"] + [week_label(w) for w in q.weeks] + ["Total hours"], "rows": rows,
++            "totals": ["Total", "", "", "", "", sum(r[5] for r in rows)] + [round(sum(r[6 + i] for r in rows), 1) for i in range(k)] + [round(sum(r[6 + k] for r in rows), 1)],
++            "notes": "Hours count on the day the lights come on. Paused schedules are left out."}
++
+ # ====================== PACKHOUSE / COLD STORE ======================
+ @report("packhouse_rejects", "Packhouse intake and rejects", "Packhouse", "packhouse.view_receiving",
+         "Stems received and rejected per variety, reject rate and the main reasons.", period="last_4")
+@@ -319,6 +337,19 @@ def grade_mix(q):
+     return {"headers": ["Variety"] + grades + ["Total stems"], "rows": rows,
+             "totals": ["Total"] + [sum(cell[(v, g)] for v in vs) for g in grades] + [sum(cell.values())]}
+ 
++@report("packaging_use", "Packaging used and received", "Packhouse", "packhouse.view_packagingmaterial",
++        "Packaging used by the boxes and buckets packed each week, what came in, and the stock now.", period="last_4")
++def packaging_use(q):
++    from packhouse.models import PackagingMaterial
++    from packhouse.packaging import stock, used_between
++    rows = []
++    for m in PackagingMaterial.objects.order_by("kind", "name"):
++        per = [used_between(m, w, w + timedelta(days=6)) for w in q.weeks]
++        came = sum(x.change for x in m.movements.filter(kind__in=["RECEIVED", "RETURNED"], at__date__range=(q.start, q.end)))
++        rows.append([m.name, m.get_kind_display(), m.used_for, *per, sum(per), came, stock(m)])
++    return {"headers": ["Packaging", "Kind", "Used for"] + [week_label(w) for w in q.weeks] + ["Used in period", "Received / returned", "Stock now"], "rows": rows,
++            "notes": "Use by packing is worked out from the boxes and buckets packed, at each item's current rates."}
++
+ @report("cold_store_stock", "Cold-store stock and ageing", "Cold store", "packhouse.view_box",
+         "Boxes in the cold store now, by variety and grade: allocated or free, and how long they have been stored.", uses_period=False)
+ def cold_store_stock(q):
+diff --git a/sales/migrations/0005_alter_customer_preferred_box_type.py b/sales/migrations/0005_alter_customer_preferred_box_type.py
+new file mode 100644
+index 0000000..ef400e2
+--- /dev/null
++++ b/sales/migrations/0005_alter_customer_preferred_box_type.py
+@@ -0,0 +1,16 @@
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ("sales", "0004_pricelist_standingorder"),
++    ]
++
++    operations = [
++        migrations.AlterField(
++            model_name="customer",
++            name="preferred_box_type",
++            field=models.CharField(choices=[("QB", "Quarter box"), ("HB", "Half box"), ("FB", "Full box"), ("BK", "Bucket")], default="HB", help_text="Box size, or bucket for a wet pack. Packaging needs for this customer's orders are worked out with it.", max_length=2, verbose_name="Preferred pack"),
++        ),
++    ]
+diff --git a/sales/models.py b/sales/models.py
+index f860ad4..6658de3 100644
+--- a/sales/models.py
++++ b/sales/models.py
+@@ -26,7 +26,8 @@ class Customer(models.Model):
+     payment_terms_days = models.PositiveIntegerField(default=30)
+     credit_limit = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+     incoterm = models.CharField(max_length=3, choices=INCOTERMS, default="FOB")
+-    preferred_box_type = models.CharField(max_length=2, choices=[("QB", "Quarter"), ("HB", "Half"), ("FB", "Full")], default="HB")
++    preferred_box_type = models.CharField("Preferred pack", max_length=2, choices=[("QB", "Quarter box"), ("HB", "Half box"), ("FB", "Full box"), ("BK", "Bucket")], default="HB",
++                                          help_text="Box size, or bucket for a wet pack. Packaging needs for this customer's orders are worked out with it.")
+     packing_notes = models.TextField("Packing & labelling requirements", blank=True)
+     is_active = models.BooleanField(default=True)
+     created_at = models.DateTimeField(auto_now_add=True)
+diff --git a/templates/dashboard.html b/templates/dashboard.html
+index 63df279..afb755a 100644
+--- a/templates/dashboard.html
++++ b/templates/dashboard.html
+@@ -9,6 +9,8 @@
+ {% if surplus_boxes is not None %}<a class="card num" href="{% url 'surplus' %}"><b>{{ surplus_boxes }}</b><span>unsold boxes in cold store</span></a>{% endif %}
+ {% if labels_needed is not None %}<a class="card num" href="{% url 'labels' %}"><b>{{ labels_needed }}</b><span>box labels to print</span></a>{% endif %}
+ {% if aging is not None %}<div class="card num"><b>{{ aging }}</b><span>boxes in store over {{ max_days }} days {% if aging %}<span class="pill bad">sell first</span>{% endif %}</span></div>{% endif %}
++{% if packaging_alerts is not None %}<a class="card num" href="{% url 'packaging' %}"><b>{{ packaging_alerts }}</b><span>packaging items low or short {% if packaging_alerts %}<span class="pill bad">order more</span>{% endif %}</span></a>{% endif %}
++{% if lights_tonight is not None %}<a class="card num" href="{% url 'lighting' %}"><b>{{ lights_tonight }}</b><span>place{{ lights_tonight|pluralize }} with lights on tonight</span></a>{% endif %}
+ </div>
+ {% if outlook %}<div class="card" style="margin-bottom:18px"><div class="top" style="margin:0 0 6px"><h3 style="margin:0">Weekly outlook</h3><small>Harvested is what was actually cut. Open is forecast minus booked.</small></div>
+ {% include "_window.html" %}
+diff --git a/templates/harvest_pack.html b/templates/harvest_pack.html
+index d8e1d94..34862cb 100644
+--- a/templates/harvest_pack.html
++++ b/templates/harvest_pack.html
+@@ -21,9 +21,9 @@
+ <div class="form-grid" style="margin-top:14px"><div class="field"><label>Stems rejected</label><input type="number" name="rejected" id="rej" min="0" value="{{ form.rejected }}"></div>
+ <div class="field"><label>Reject reason</label><select name="reject_reason"><option value="">—</option>{% for r in reasons %}<option value="{{ r.pk }}" {% if form.reject_reason == r.pk|stringformat:"s" %}selected{% endif %}>{{ r.name }}</option>{% endfor %}</select></div></div>
+ <div id="bal" class="msg" style="margin:0"></div>
+-<h3 style="margin-top:18px">{% if harvest %}2{% else %}3{% endif %} · Boxes</h3><div class="form-grid">
+-<div class="field"><label>Box type</label><select name="box_type" data-plain="1"><option value="QB" {% if form.box_type == "QB" %}selected{% endif %}>Quarter box</option><option value="HB" {% if form.box_type == "HB" %}selected{% endif %}>Half box</option><option value="FB" {% if form.box_type == "FB" %}selected{% endif %}>Full box</option></select></div>
+-<div class="field"><label>Bunches per box</label><input type="number" name="bunches_per_box" id="bpb" min="1" value="{{ form.bunches_per_box }}"></div>
++<h3 style="margin-top:18px">{% if harvest %}2{% else %}3{% endif %} · Boxes or buckets</h3><div class="form-grid">
++<div class="field"><label>Pack in</label><select name="box_type" data-plain="1">{% for k, n in box_types %}<option value="{{ k }}" {% if form.box_type == k %}selected{% endif %}>{{ n }}</option>{% endfor %}</select><small>Bucket = a wet pack of bunches standing in water.</small></div>
++<div class="field"><label>Bunches per box / bucket</label><input type="number" name="bunches_per_box" id="bpb" min="1" value="{{ form.bunches_per_box }}"></div>
+ <div class="field"><label>Stems per bunch</label><input type="number" name="stems_per_bunch" id="spb" min="1" value="{{ form.stems_per_bunch }}" placeholder="From the variety"></div>
+ {% if locations %}<div class="field"><label>Put boxes straight into the cold store</label><select name="location"><option value="">No, leave them Boxed</option>{% for l in locations %}<option value="{{ l.pk }}" {% if form.location == l.pk|stringformat:"s" %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+ <small>Boxes entering the cold store are allocated to waiting orders automatically.</small></div>{% endif %}</div>
+@@ -44,7 +44,8 @@ function calc(){const tot=LEFT!=null?LEFT:(+($('#stems')||{}).value||0),g=[...do
+   const b=$('#bal');b.className='msg'+(rest<0?'':' success');
+   b.textContent=tot?(rest<0?`Graded + rejected is ${(-rest).toLocaleString()} stems more than ${LEFT!=null?'is left to pack':'were cut'}.`:`${g.toLocaleString()} graded + ${r.toLocaleString()} rejected of ${tot.toLocaleString()} stems`+(rest?` · ${rest.toLocaleString()} not yet graded (they stay with the packhouse)`:' · all accounted for')):'Enter the stems cut first.';
+   const s=spb(),bp=+$('#bpb').value||10;let boxes=0,loose=0;document.querySelectorAll('.gs').forEach(i=>{const n=+i.value||0,bun=Math.floor(n/s);loose+=n%s;boxes+=Math.ceil(bun/bp)});
+-  $('#boxinfo').textContent=g?`About ${boxes} box(es) of ${bp} bunches × ${s} stems`+(loose?`; ${loose} loose stem(s) left unboxed`:'')+'.':'';}
++  const bk=(document.querySelector('[name=box_type]')||{}).value==='BK';
++  $('#boxinfo').textContent=g?`About ${boxes} ${bk?'bucket(s)':'box(es)'} of ${bp} bunches × ${s} stems`+(loose?`; ${loose} loose stem(s) left unboxed`:'')+'.':'';}
+ document.getElementById('hp').addEventListener('input',calc);document.getElementById('hp').addEventListener('change',calc);
+ const pk=$('#pack');if(pk){const t=()=>{$('#packsec').style.display=pk.checked?'':'none'};pk.addEventListener('change',t);t()}
+ calc();
+diff --git a/templates/lighting.html b/templates/lighting.html
+new file mode 100644
+index 0000000..69321ce
+--- /dev/null
++++ b/templates/lighting.html
+@@ -0,0 +1,31 @@
++{% extends "base.html" %}{% block title %}Lighting plan{% endblock %}{% block content %}
++<style>.strip{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-bottom:16px}.strip a{display:block;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card)}
++.strip a.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.strip b{display:block;font:600 15px Georgia,serif}.strip small{display:block;color:var(--mute);font-size:12px}
++@media(max-width:800px){.strip{grid-template-columns:repeat(4,1fr)}}</style>
++<div class="top"><div><h1>Lighting · {{ label }}</h1><small>Which blocks and beds get light on the night that starts on this day. Lights that go off after midnight go off the next morning. Day 1 = Monday … Day 7 = Sunday.</small></div>
++<div class="row noprint" style="flex-wrap:wrap"><a class="btn ghost" href="?day={{ prev|date:'Y-m-d' }}">← Previous day</a><a class="btn ghost" href="?day={{ today|date:'Y-m-d' }}">Today</a><a class="btn ghost" href="?day={{ next|date:'Y-m-d' }}">Next day →</a>
++<form class="row" style="gap:4px"><input name="wk" type="number" min="1" max="53" placeholder="Week" style="width:80px"><select name="d" data-plain="1" style="width:auto">{% for s in strip %}<option value="{{ s.n }}">Day {{ s.n }}</option>{% endfor %}</select><button class="btn ghost sm">Go</button></form>
++<button class="btn ghost" onclick="print()">Print</button><a class="btn ghost" href="{% url 'list' 'production.lightingschedule' %}">All schedules</a>
++{% if can_add %}<a class="btn" href="{% url 'new' 'production.lightingschedule' %}?start_date={{ day|date:'Y-m-d' }}&next={{ request.get_full_path|urlencode }}">New lighting schedule</a>{% endif %}</div></div>
++
++<div class="row noprint" style="justify-content:space-between;margin-bottom:6px"><a href="?day={{ prev_week|date:'Y-m-d' }}"><small>← {{ prev_week|weekno }}</small></a><small><b>{{ week|weekno:True }}</b></small><a href="?day={{ next_week|date:'Y-m-d' }}"><small>{{ next_week|weekno }} →</small></a></div>
++<div class="strip">{% for s in strip %}<a href="?day={{ s.d|date:'Y-m-d' }}" class="{% if s.on %}on{% endif %}"><b>Day {{ s.n }}{% if s.today %} <span class="pill">Today</span>{% endif %}</b><small>{{ s.name }}</small>
++<small>{% if s.places %}{{ s.places }} place{{ s.places|pluralize }} lit{% else %}no lights{% endif %}</small>{% if s.hours %}<small>{{ s.hours }} of light</small>{% endif %}</a>{% endfor %}</div>
++
++{% if now %}<div class="help"><b>Should be on right now:</b> {% for s, off in now %}{{ s.where }} until {{ off|time:"H:i" }}{% if not forloop.last %}; {% endif %}{% endfor %}.</div>{% endif %}
++
++<div class="card" style="margin-bottom:18px"><div class="top" style="margin:0 0 6px"><h3 style="margin:0">Lights on this night</h3>{% if rows %}<small>{{ rows|length }} place{{ rows|length|pluralize }} · {{ total }} of light in all</small>{% endif %}</div>
++<table><thead><tr><th>Where</th><th>Purpose</th><th>On</th><th>Off</th><th>Hours</th><th>Night</th><th>Until</th><th class="noprint"></th></tr></thead>
++{% for r in rows %}<tr><td><b>{{ r.s.where }}</b>{% if r.s.planting %}<br><small>{{ r.s.planting.variety }}</small>{% endif %}{% if r.s.notes %}<br><small>{{ r.s.notes|truncatechars:80 }}</small>{% endif %}</td>
++<td>{{ r.s.get_purpose_display }}</td><td><b>{{ r.on|time:"H:i" }}</b></td>
++<td><b>{{ r.off|time:"H:i" }}</b>{% if r.next_morning %}<br><small>next morning · {{ r.off|dayno }}</small>{% endif %}</td><td>{{ r.hours }}</td>
++<td>{% if r.first %}<span class="pill">First night</span>{% elif r.last %}<span class="pill bad">Last night</span>{% else %}Night {{ r.night }}{% endif %}{% if r.left and not r.last %}<br><small>{{ r.left }} night{{ r.left|pluralize }} left</small>{% endif %}</td>
++<td>{% if r.s.end_date %}{{ r.s.end_date|wkday_short }}{% else %}<small>no end date</small>{% endif %}</td>
++<td class="noprint">{% if can_change %}<a class="btn ghost sm" href="{% url 'edit' 'production.lightingschedule' r.s.pk %}?next={{ request.get_full_path|urlencode }}">Edit</a>{% endif %}</td></tr>
++{% empty %}<tr><td colspan="8">No lights are scheduled for this night.{% if can_add %} Add a lighting schedule to plan when the lights go on and off.{% endif %}</td></tr>{% endfor %}</table></div>
++
++<div class="card"><h3 style="margin-top:0">Starting and stopping in the next {{ ahead }} days</h3><table><thead><tr><th>Day</th><th>Change</th><th>Where</th><th>Lights</th></tr></thead>
++{% for d, kind, s in changes %}<tr><td><a href="?day={{ d|date:'Y-m-d' }}">{{ d|wkday_short }}</a></td>
++<td>{% if kind == "start" %}<span class="pill ok">Lights start</span>{% else %}<span class="pill bad">Last night</span>{% endif %}</td><td>{{ s.where }}</td><td>{{ s.times }}</td></tr>
++{% empty %}<tr><td colspan="4">No schedule starts or stops in the next {{ ahead }} days.</td></tr>{% endfor %}</table></div>
++{% endblock %}
+diff --git a/templates/list.html b/templates/list.html
+index eced982..d7a72bd 100644
+--- a/templates/list.html
++++ b/templates/list.html
+@@ -6,6 +6,8 @@
+ {% if label == 'sales.order' and can_add %}<a class="btn ghost" href="{% url 'order_import' %}">Import Excel</a>{% endif %}
+ {% if label == 'coldstore.storagelocation' %}<a class="btn ghost noprint" href="{% url 'qr_sheet' 'locations' %}">Print QR tags</a>{% endif %}
+ {% if label == 'production.planting' %}<a class="btn ghost noprint" href="{% url 'qr_sheet' 'plantings' %}">Print QR tags</a>{% endif %}
++{% if label == 'production.lightingschedule' %}<a class="btn ghost noprint" href="{% url 'lighting' %}">Lighting plan</a>{% endif %}
++{% if label == 'packhouse.packagingmaterial' or label == 'packhouse.packagingmovement' %}<a class="btn ghost noprint" href="{% url 'packaging' %}">Packaging stock</a>{% endif %}
+ {% if label == 'production.harvest' %}<a class="btn ghost noprint" href="{% url 'qr_sheet' 'batches' %}">Batch QR tags</a>{% endif %}
+ {% if label == 'production.harvest' and can_add %}<a class="btn" href="{% url 'harvest_pack' %}">Harvest &amp; pack</a>{% endif %}
+ {% if can_add %}{% if label == 'sales.order' %}<a class="btn" href="{% url 'order_new' %}">New order</a>{% else %}<a class="btn" href="{% url 'new' label %}">Add {{ title }}</a>{% endif %}{% endif %}</div></div>
+@@ -15,6 +17,8 @@
+ <td><div class="row">
+ {% if label == 'sales.order' %}<a class="btn ghost sm" href="{% url 'order' r.obj.pk %}">Open</a><a class="btn ghost sm" href="{% url 'order_confirmation' r.obj.pk %}">Print</a>{% endif %}
+ {% if label == 'packhouse.box' %}<a class="btn ghost sm" href="{% url 'labels_print' %}?boxes={{ r.obj.pk }}">Label</a>{% endif %}
++{% if label == 'production.planting' and perms.production.add_lightingschedule %}<a class="btn ghost sm" href="{% url 'new' 'production.lightingschedule' %}?planting={{ r.obj.pk }}" title="Plan when the lights go on and off for this planting">Lights</a>{% endif %}
++{% if label == 'packhouse.packagingmaterial' and perms.packhouse.add_packagingmovement %}<a class="btn ghost sm" href="{% url 'new' 'packhouse.packagingmovement' %}?material={{ r.obj.pk }}&kind=RECEIVED">Delivery in</a><a class="btn ghost sm" href="{% url 'new' 'packhouse.packagingmovement' %}?material={{ r.obj.pk }}&kind=COUNT">Count</a>{% endif %}
+ {% if label == 'production.harvest' and perms.packhouse.add_receiving %}<a class="btn ghost sm" href="{% url 'harvest_pack_existing' r.obj.pk %}">Pack</a>{% endif %}
+ {% if label == 'exports.shipment' %}<a class="btn ghost sm" href="{% url 'labels_print' %}?shipment={{ r.obj.pk }}">Labels</a>{% endif %}
+ {% if label == 'exports.shipment' %}<a class="btn ghost sm" href="{% url 'packing_list' r.obj.pk %}">Packing list</a><a class="btn ghost sm" href="{% url 'packing_export' r.obj.pk %}">Excel</a>{% endif %}
+diff --git a/templates/packaging.html b/templates/packaging.html
+new file mode 100644
+index 0000000..4c89cb3
+--- /dev/null
++++ b/templates/packaging.html
+@@ -0,0 +1,28 @@
++{% extends "base.html" %}{% block title %}Packaging stock{% endblock %}{% block content %}
++<div class="top"><div><h1>Packaging stock</h1><small>Stock goes down by itself as boxes and buckets are packed (per pack and per bunch). Record deliveries, returned buckets, damage and stock counts. Today is {{ today|wkday }}.</small></div>
++<div class="row noprint" style="flex-wrap:wrap">
++<form class="row" style="gap:4px;align-items:center"><small>Orders for the next</small><select name="weeks" data-plain="1" style="width:auto" onchange="this.form.submit()">{% for n in choices %}<option value="{{ n }}" {% if n == weeks %}selected{% endif %}>{{ n }} week{{ n|pluralize }}</option>{% endfor %}</select></form>
++<a class="btn ghost" href="?weeks={{ weeks }}&export=xlsx">Export Excel</a>
++{% if can_move %}<a class="btn ghost" href="{% url 'new' 'packhouse.packagingmovement' %}?kind=COUNT&next=/packaging/">Stock count</a><a class="btn ghost" href="{% url 'new' 'packhouse.packagingmovement' %}?kind=RECEIVED&next=/packaging/">Record a delivery</a>{% endif %}
++{% if can_add %}<a class="btn" href="{% url 'new' 'packhouse.packagingmaterial' %}?next=/packaging/">Add packaging</a>{% endif %}</div></div>
++
++<div class="nums">
++<div class="card num"><b>{{ rows|length }}</b><span>packaging items in use</span></div>
++<div class="card num"><b>{{ attention }}</b><span>need attention {% if attention %}<span class="pill bad">order more</span>{% endif %}</span></div>
++{% for name, p, b in packs %}<div class="card num"><b>{{ p|num }}</b><span>{{ name }} still to pack · {{ b|num }} bunches</span></div>{% endfor %}
++</div>
++<p style="margin:-6px 0 14px;color:var(--mute)"><small>“Still to pack” and “Needed for orders”: confirmed and draft orders delivering up to {{ end|wkday }}, less the boxes already allocated, in each customer's preferred pack (box size or bucket).</small></p>
++
++<div class="card" style="margin-bottom:18px"><table><thead><tr><th>Packaging</th><th>Used for</th><th>Use</th><th class="r">On hand</th><th class="r">Used last 7 days</th><th class="r">Lasts</th><th class="r">Needed for orders</th><th class="r">Short</th><th>Status</th><th class="noprint"></th></tr></thead>
++{% for r in rows %}<tr><td><b>{{ r.m.name }}</b><br><small>{{ r.m.get_kind_display }} · {{ r.m.unit }}</small></td><td>{{ r.m.used_for }}</td><td><small>{{ r.m.use_rate }}</small></td>
++<td class="r"><b>{{ r.stock|num }}</b>{% if r.m.reorder_level %}<br><small>reorder below {{ r.m.reorder_level|num }}</small>{% endif %}</td><td class="r">{{ r.used7|num }}</td>
++<td class="r">{% if r.days_left is not None %}~{{ r.days_left }} day{{ r.days_left|pluralize }}{% else %}—{% endif %}</td><td class="r">{{ r.need|num }}</td><td class="r">{% if r.short %}<b>{{ r.short|num }}</b>{% else %}—{% endif %}</td>
++<td>{% if r.status == "OK" %}<span class="pill ok">OK</span>{% elif r.status == "Low" %}<span class="pill">Low</span>{% elif r.status == "Short" %}<span class="pill bad">Short for orders</span>{% else %}<span class="pill bad">Out</span>{% endif %}</td>
++<td class="noprint"><div class="row">{% if can_move %}<a class="btn ghost sm" href="{% url 'new' 'packhouse.packagingmovement' %}?material={{ r.m.pk }}&kind=RECEIVED&next=/packaging/">Delivery in</a><a class="btn ghost sm" href="{% url 'new' 'packhouse.packagingmovement' %}?material={{ r.m.pk }}&kind=COUNT&next=/packaging/">Count</a>{% endif %}
++{% if can_change %}<a class="btn ghost sm" href="{% url 'edit' 'packhouse.packagingmaterial' r.m.pk %}?next=/packaging/">Edit</a>{% endif %}</div></td></tr>
++{% empty %}<tr><td colspan="10">No packaging set up yet.{% if can_add %} Add your cartons, buckets, sleeves and bands, say how much each pack and bunch uses, then do a stock count.{% endif %}</td></tr>{% endfor %}</table></div>
++
++{% if moves %}<div class="card"><div class="top" style="margin:0 0 6px"><h3 style="margin:0">Latest movements</h3><a href="{% url 'list' 'packhouse.packagingmovement' %}"><small>All movements →</small></a></div>
++<table><thead><tr><th>When</th><th>Packaging</th><th>What</th><th class="r">Quantity</th><th>Reference</th><th>By</th></tr></thead>
++{% for x in moves %}<tr><td>{{ x.at|wkday_time }}</td><td>{{ x.material }}</td><td>{{ x.get_kind_display }}</td><td class="r">{% if x.kind == "COUNT" %}counted {{ x.quantity|num }}{% else %}{% if x.change > 0 %}+{% endif %}{{ x.change|num }}{% endif %}</td><td>{{ x.reference }}</td><td>{{ x.recorded_by|default:"" }}</td></tr>{% endfor %}</table></div>{% endif %}
++{% endblock %}
+-- 
+2.43.0
+
